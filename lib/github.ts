@@ -49,6 +49,15 @@ export function formatError(err: unknown): string {
   return String(err);
 }
 
+/** 5xx 网关类错误属于瞬时故障，可安全重试 */
+export function isTransientError(err: unknown): boolean {
+  if (err && typeof err === 'object' && 'response' in err) {
+    const status = (err as ClientError).response?.status ?? 0;
+    return status >= 500 || status === 0;
+  }
+  return false;
+}
+
 async function getClient(): Promise<GraphQLClient> {
   const token = (await tokenItem.getValue()) || '';
   if (!token) throw new Error('未配置 GitHub Token，请先在设置页添加');
