@@ -37,7 +37,9 @@ export default function SettingsPanel() {
           GitHub Personal Access Token
         </label>
         <p className="mt-1 text-xs leading-5 text-neutral-500">
-          存储 Token 仅保存在本机浏览器中，通过 GraphQL API（api.github.com）读写你的星标与列表。
+          点击右侧「创建 Token」，权限已在链接中预选好（<code className="rounded bg-neutral-100 px-1">repo</code>
+          ，用于读写你的星标列表，含私有仓库），进入后无需勾选任何选项，选一个有效期，
+          点页面底部「Generate token」，复制生成的令牌粘贴到左侧输入框（失焦自动保存）。
         </p>
         <div className="mt-2 flex items-center gap-2">
           <div className="relative flex-1">
