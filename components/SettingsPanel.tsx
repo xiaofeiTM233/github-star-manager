@@ -37,9 +37,8 @@ export default function SettingsPanel() {
           GitHub Personal Access Token
         </label>
         <p className="mt-1 text-xs leading-5 text-neutral-500">
-          点击下方「创建 Token」，名称、有效期与权限已全部预填好（细粒度 Token，仅需
-          <code className="mx-1 rounded bg-neutral-100 px-1">Starring: 读写</code>
-          权限，永不过期），进入后把仓库访问范围选为「All repositories」，点页面底部「Generate
+          点击下方「创建 Token」，权限已预选好（经典 Token，<code className="mx-1 rounded bg-neutral-100 px-1">repo</code>
+          scope），进入后无需勾选任何选项，选一个有效期，点页面底部「Generate
           token」，复制生成的令牌粘贴到输入框（失焦自动保存）。Token 仅保存在本机浏览器中。
         </p>
         <div className="mt-2 flex items-center gap-2">
@@ -64,7 +63,7 @@ export default function SettingsPanel() {
             </button>
           </div>
           <a
-            href="https://github.com/settings/personal-access-tokens/new?name=GitHub%20Star%20%E7%AE%A1%E7%90%86%E5%99%A8&description=%E7%AE%A1%E7%90%86%20GitHub%20%E6%98%9F%E6%A0%87%E4%B8%8E%E5%88%97%E8%A1%A8&starring=write&expires_in=none"
+            href="https://github.com/settings/tokens/new?scopes=repo&description=GitHub%20Star%20%E7%AE%A1%E7%90%86%E5%99%A8"
             target="_blank"
             rel="noreferrer"
             className="shrink-0 rounded-lg border border-neutral-300 px-3 py-2 text-xs hover:bg-neutral-100"
@@ -74,15 +73,19 @@ export default function SettingsPanel() {
         </div>
         <details className="mt-2 text-xs text-neutral-500">
           <summary className="cursor-pointer hover:text-neutral-700">
-            细粒度 Token 报权限错误？可改用经典 Token（repo scope）
+            想用更小权限的细粒度 Token？
           </summary>
+          <p className="mt-1">
+            实测细粒度 Token 仅勾 Starring 权限时，Lists 相关 GraphQL 查询会返回 502（GitHub
+            服务端兼容问题），不建议使用。
+          </p>
           <a
-            href="https://github.com/settings/tokens/new?scopes=repo&description=GitHub%20Star%20%E7%AE%A1%E7%90%86%E5%99%A8"
+            href="https://github.com/settings/personal-access-tokens/new?name=GitHub%20Star%20%E7%AE%A1%E7%90%86%E5%99%A8&description=%E7%AE%A1%E7%90%86%20GitHub%20%E6%98%9F%E6%A0%87%E4%B8%8E%E5%88%97%E8%A1%A8&starring=write&expires_in=none"
             target="_blank"
             rel="noreferrer"
             className="mt-1 inline-block text-sky-700 hover:underline"
           >
-            创建经典 Token（已预选 repo 权限）↗
+            创建细粒度 Token（仅 Starring，可能 502）↗
           </a>
         </details>
         {saved && <p className="mt-2 text-xs text-emerald-600">已保存</p>}
