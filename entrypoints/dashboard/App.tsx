@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Loader2, RefreshCw, Search, Settings } from 'lucide-react';
 import Sidebar from '../../components/Sidebar';
 import RepoCard from '../../components/RepoCard';
@@ -7,8 +7,8 @@ import SettingsPanel from '../../components/SettingsPanel';
 import {
   createList,
   deleteList,
-  fetchAllStarred,
   fetchLists,
+  fetchStarredPage,
   fetchViewer,
   formatError,
   updateItemLists,
@@ -31,9 +31,20 @@ export default function App() {
 
   const viewerQ = useQuery({ queryKey: ['viewer'], queryFn: fetchViewer, retry: false });
   const listsQ = useQuery({ queryKey: ['lists'], queryFn: fetchLists });
-  const starsQ = useQuery({ queryKey: ['stars'], queryFn: () => fetchAllStarred() });
+  const starsQ = useInfiniteQuery({
+    queryKey: ['stars'],
+    queryFn: ({ pageParam }) => fetchStarredPage(100, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => (last.pageInfo.hasNextPage ? last.pageInfo.endCursor : undefined),
+  });
 
   const lists = listsQ.data ?? [];
+
+  /** 已加载的星标仓库（按页拼接） */
+  const allRepos: StarredRepo[] = useMemo(
+    () => starsQ.data?.pages.flatMap((p) => p.repos) ?? [],
+    [starsQ.data],
+  );
 
   /** repo node id -> 所属列表 id */
   const membership = useMemo(() => {
@@ -106,7 +117,7 @@ export default function App() {
   const selectedList = lists.find((l) => l.id === selectedListId) ?? null;
 
   const filtered: StarredRepo[] = useMemo(() => {
-    let result = starsQ.data ?? [];
+    let result = allRepos;
     if (selectedList) result = result.filter((r) => selectedList.repoIds.has(r.id));
     const q = search.trim().toLowerCase();
     if (q) {
@@ -117,7 +128,7 @@ export default function App() {
       );
     }
     return result;
-  }, [starsQ.data, selectedList, search]);
+  }, [allRepos, selectedList, search]);
 
   if (view === 'settings') {
     return (
@@ -138,7 +149,7 @@ export default function App() {
     );
   }
 
-  const total = starsQ.data?.length ?? 0;
+  const total = allRepos.length;
 
   return (
     <div className="flex h-screen flex-col">
@@ -216,10 +227,10 @@ export default function App() {
                 {selectedList ? (
                   <>
                     列表「{selectedList.name}」共 {selectedList.itemCount.toLocaleString()} 个仓库
-                    {total > 0 && '（星标仓库需已加载才显示）'}
+                    {total > 0 && `，已加载 ${total.toLocaleString()} 个`}
                   </>
                 ) : (
-                  <>已加载 {total.toLocaleString()} 个星标仓库</>
+                  <>已加载 {total.toLocaleString()} 个星标仓库{viewerQ.data && ` / 共 ${viewerQ.data.starredTotal.toLocaleString()} 个`}</>
                 )}
               </div>
               <div className="grid grid-cols-1 gap-3 xl:grid-cols-2 2xl:grid-cols-3">
@@ -235,6 +246,24 @@ export default function App() {
                   />
                 ))}
               </div>
+              {starsQ.hasNextPage && (
+                <div className="mt-4 text-center">
+                  <button
+                    type="button"
+                    onClick={() => void starsQ.fetchNextPage()}
+                    disabled={starsQ.isFetchingNextPage}
+                    className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-xs hover:bg-neutral-100 disabled:opacity-60"
+                  >
+                    {starsQ.isFetchingNextPage ? (
+                      <span className="inline-flex items-center gap-1.5">
+                        <Loader2 size={13} className="animate-spin" /> 加载中…
+                      </span>
+                    ) : (
+                      '加载更多'
+                    )}
+                  </button>
+                </div>
+              )}
               {!starsQ.isLoading && filtered.length === 0 && (
                 <p className="mt-8 text-center text-sm text-neutral-400">
                   {search ? '没有匹配的仓库' : selectedList ? '该列表暂无仓库，可在仓库卡片右上角归类添加' : '暂无星标仓库'}

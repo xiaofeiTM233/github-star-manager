@@ -254,22 +254,19 @@ export async function fetchLists(): Promise<UserList[]> {
   return lists;
 }
 
-export async function fetchAllStarred(maxPages = 10): Promise<StarredRepo[]> {
+export async function fetchStarredPage(
+  first: number,
+  after: string | null,
+): Promise<{ repos: StarredRepo[]; pageInfo: PageInfo }> {
   const client = await getClient();
+  const resp: StarsResp = await client.request<StarsResp>(STARS_PAGE_QUERY, { first, after });
+  const conn = resp.viewer.starredRepositories;
   const repos: StarredRepo[] = [];
-  let after: string | null = null;
-  for (let page = 0; page < maxPages; page++) {
-    const resp: StarsResp = await client.request<StarsResp>(STARS_PAGE_QUERY, { first: 100, after });
-    const viewer = resp.viewer;
-    const conn = viewer.starredRepositories;
-    for (const edge of conn.edges ?? []) {
-      if (!edge) continue;
-      repos.push({ ...edge.node, starredAt: edge.starredAt });
-    }
-    if (!conn.pageInfo.hasNextPage) break;
-    after = conn.pageInfo.endCursor;
+  for (const edge of conn.edges ?? []) {
+    if (!edge) continue;
+    repos.push({ ...edge.node, starredAt: edge.starredAt });
   }
-  return repos;
+  return { repos, pageInfo: conn.pageInfo };
 }
 
 // ---------- 变更 ----------
@@ -335,9 +332,8 @@ export async function updateItemLists(itemId: string, listIds: string[]): Promis
       mutation UpdateItemLists($input: UpdateUserListsForItemInput!) {
         updateUserListsForItem(input: $input) {
           lists {
-            nodes {
-              id
-            }
+            id
+            name
           }
         }
       }
