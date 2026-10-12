@@ -14,6 +14,7 @@ import {
   updateItemLists,
   updateList,
   type StarredRepo,
+  type UserList,
 } from '../../lib/github';
 
 type View = 'main' | 'settings';
@@ -95,14 +96,36 @@ export default function App() {
 
   const toggleMutation = useMutation({
     mutationFn: (v: { repoId: string; listId: string }) => {
-      const current = membership.get(v.repoId) ?? [];
+      // 读取乐观更新后的最新归属，避免连续勾选时相互覆盖
+      const current = (qc.getQueryData<UserList[]>(['lists']) ?? [])
+        .filter((l) => l.repoIds.has(v.repoId))
+        .map((l) => l.id);
       const next = current.includes(v.listId)
         ? current.filter((id) => id !== v.listId)
         : [...current, v.listId];
       return updateItemLists(v.repoId, next);
     },
-    onSuccess: invalidate,
-    onError: (e) => setActionError(formatError(e)),
+    // 乐观更新：点击瞬间改本地缓存，复选框立即反映勾选状态
+    onMutate: async ({ repoId, listId }) => {
+      await qc.cancelQueries({ queryKey: ['lists'] });
+      const prev = qc.getQueryData<UserList[]>(['lists']);
+      qc.setQueryData<UserList[]>(['lists'], (old) =>
+        (old ?? []).map((l) => {
+          if (l.id !== listId) return l;
+          const has = l.repoIds.has(repoId);
+          const repoIds = new Set(l.repoIds);
+          if (has) repoIds.delete(repoId);
+          else repoIds.add(repoId);
+          return { ...l, repoIds, itemCount: l.itemCount + (has ? -1 : 1) };
+        }),
+      );
+      return { prev };
+    },
+    onError: (e, _v, ctx) => {
+      if (ctx?.prev) qc.setQueryData(['lists'], ctx.prev);
+      setActionError(formatError(e));
+    },
+    onSettled: () => void qc.invalidateQueries({ queryKey: ['lists'] }),
   });
 
   const handleToggle = (repoId: string, listId: string) => {
