@@ -48,6 +48,15 @@ export default function Sidebar({
     }
   };
 
+  /** 焦点离开整个表单时：已填名称则自动提交，未填则收起表单 */
+  const handleCreateBlur = (e: React.FocusEvent<HTMLDivElement>) => {
+    if (submitting) return;
+    // 焦点仍在表单内部（如从名称框切到描述框）时不触发
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    if (name.trim()) void submitCreate();
+    else setCreating(false);
+  };
+
   const submitRename = async () => {
     if (!renamingId) return;
     const trimmed = renameValue.trim();
@@ -91,7 +100,10 @@ export default function Sidebar({
         </div>
 
         {creating && (
-          <div className="mx-1 mt-2 space-y-1.5 rounded-lg border border-neutral-200 p-2">
+          <div
+            className="mx-1 mt-2 space-y-1.5 rounded-lg border border-neutral-200 p-2"
+            onBlur={handleCreateBlur}
+          >
             <input
               value={name}
               placeholder="列表名称"
