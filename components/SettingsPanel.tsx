@@ -38,7 +38,11 @@ export default function SettingsPanel() {
         </label>
         <p className="mt-1 text-xs leading-5 text-neutral-500">
           点击下方「创建 Token」，权限已预选好（经典 Token，<code className="mx-1 rounded bg-neutral-100 px-1">repo</code>
-          scope），进入后无需勾选任何选项，选一个有效期，点页面底部「Generate
+          +
+          <code className="mx-1 rounded bg-neutral-100 px-1">user</code>
+          scope，归类仓库到列表的写入操作必需
+          <code className="mx-1 rounded bg-neutral-100 px-1">user</code>
+          ），进入后无需勾选任何选项，选一个有效期，点页面底部「Generate
           token」，复制生成的令牌粘贴到输入框（失焦自动保存）。Token 仅保存在本机浏览器中。
         </p>
         <div className="mt-2 flex items-center gap-2">
@@ -63,7 +67,7 @@ export default function SettingsPanel() {
             </button>
           </div>
           <a
-            href="https://github.com/settings/tokens/new?scopes=repo&description=GitHub%20Star%20%E7%AE%A1%E7%90%86%E5%99%A8"
+            href="https://github.com/settings/tokens/new?scopes=repo,user&description=GitHub%20Star%20%E7%AE%A1%E7%90%86%E5%99%A8"
             target="_blank"
             rel="noreferrer"
             className="shrink-0 rounded-lg border border-neutral-300 px-3 py-2 text-xs hover:bg-neutral-100"
