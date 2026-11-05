@@ -1,216 +1,498 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Loader2, RefreshCw, Search, Settings } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckSquare,
+  Loader2,
+  RefreshCw,
+  Search,
+  Settings,
+  Star,
+  X,
+} from 'lucide-react';
 import Sidebar from '../../components/Sidebar';
-import RepoCard from '../../components/RepoCard';
+import RepoGrid from '../../components/RepoGrid';
+import SelectionBar from '../../components/SelectionBar';
+import ConfirmDialog from '../../components/ConfirmDialog';
 import SettingsPanel from '../../components/SettingsPanel';
+import { Button } from '../../components/ui/button';
+import { Input } from '../../components/ui/input';
+import { useHashView } from '../../hooks/useHashView';
+import { mapWithConcurrency } from '../../lib/concurrency';
+import { describeError, type GhErrorInfo } from '../../lib/github/errors';
 import {
   createList,
   deleteList,
+  removeStar,
+  updateItemLists,
+  updateList,
+} from '../../lib/github/mutations';
+import {
+  fetchAllListRepoIds,
+  fetchListItemsPage,
   fetchLists,
   fetchStarredPage,
   fetchViewer,
-  formatError,
-  updateItemLists,
-  updateList,
-  type StarredRepo,
-  type UserList,
-} from '../../lib/github';
+} from '../../lib/github/queries';
+import type { CardRepo, ListMembership, UserList } from '../../lib/github/types';
+import {
+  buildMembershipMap,
+  buildStarredAtMap,
+  deserializeMembership,
+  filterByQuery,
+  flattenPages,
+  membershipOf,
+  pruneMembership,
+  removeRepoFromMembership,
+  serializeMembership,
+  setRepoLists,
+  toggledListIds,
+} from '../../lib/membership';
+import { membershipItem } from '../../lib/storage';
 
-type View = 'main' | 'settings';
+const PAGE_SIZE = 100;
+/** 归属快照的客户端有效期：过期后打开页面会静默重取 */
+const MEMBERSHIP_TTL = 10 * 60_000;
+const BATCH_CONCURRENCY = 3;
+
+interface ConfirmRequest {
+  title: string;
+  description?: string;
+  confirmLabel: string;
+  danger?: boolean;
+  run: () => Promise<void>;
+}
 
 export default function App() {
-  const [view, setView] = useState<View>(
-    location.hash.includes('settings') ? 'settings' : 'main',
-  );
+  const [view, navigate] = useHashView();
   const [selectedListId, setSelectedListId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
-  const [pendingRepoId, setPendingRepoId] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selection, setSelection] = useState<Set<string>>(() => new Set());
+  const [actionError, setActionError] = useState<GhErrorInfo | null>(null);
+  const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+  const [batchBusy, setBatchBusy] = useState(false);
 
   const qc = useQueryClient();
 
+  // ---------- 基础数据 ----------
+
   const viewerQ = useQuery({ queryKey: ['viewer'], queryFn: fetchViewer, retry: false });
   const listsQ = useQuery({ queryKey: ['lists'], queryFn: fetchLists });
-  const starsQ = useInfiniteQuery({
-    queryKey: ['stars'],
-    queryFn: ({ pageParam }) => fetchStarredPage(100, pageParam),
-    initialPageParam: null as string | null,
-    getNextPageParam: (last) => (last.pageInfo.hasNextPage ? last.pageInfo.endCursor : undefined),
+  const lists = useMemo<UserList[]>(() => listsQ.data ?? [], [listsQ.data]);
+  const listsKey = useMemo(() => lists.map((list) => list.id).sort().join(','), [lists]);
+
+  /** 冷启动先用本地快照渲染，避免每次打开都要等 N 个列表请求 */
+  const [membershipSeed, setMembershipSeed] = useState<{
+    savedAt: number;
+    membership: ListMembership;
+  } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    membershipItem
+      .getValue()
+      .then((cache) => {
+        if (!cancelled) setMembershipSeed(deserializeMembership(cache));
+      })
+      .catch(() => {
+        if (!cancelled) setMembershipSeed({ savedAt: 0, membership: {} });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const membershipQ = useQuery<ListMembership>({
+    queryKey: ['membership', listsKey],
+    enabled: listsQ.isSuccess && membershipSeed !== null,
+    staleTime: MEMBERSHIP_TTL,
+    gcTime: MEMBERSHIP_TTL * 3,
+    initialData: membershipSeed ? pruneMembership(membershipSeed.membership, listsKey.split(',')) : undefined,
+    initialDataUpdatedAt: membershipSeed?.savedAt ?? 0,
+    queryFn: async () => {
+      const fetched = await fetchAllListRepoIds(lists.map((list) => list.id));
+      await membershipItem.setValue(serializeMembership(fetched));
+      return fetched;
+    },
   });
 
-  const lists = listsQ.data ?? [];
+  const starsQ = useInfiniteQuery({
+    queryKey: ['stars'],
+    queryFn: ({ pageParam }) => fetchStarredPage(PAGE_SIZE, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage) =>
+      lastPage.pageInfo.hasNextPage ? lastPage.pageInfo.endCursor : undefined,
+  });
 
-  /** 已加载的星标仓库（按页拼接） */
-  const allRepos: StarredRepo[] = useMemo(
-    () => starsQ.data?.pages.flatMap((p) => p.repos) ?? [],
+  /** 列表视图直接按列表分页，而不是「先拉全部星标再本地过滤」 */
+  const listItemsQ = useInfiniteQuery({
+    queryKey: ['list-items', selectedListId],
+    queryFn: ({ pageParam }) =>
+      fetchListItemsPage(selectedListId as string, PAGE_SIZE, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage) =>
+      lastPage.pageInfo.hasNextPage ? lastPage.pageInfo.endCursor : undefined,
+    enabled: !!selectedListId,
+  });
+
+  // ---------- 派生数据 ----------
+
+  const membership = useMemo<ListMembership>(() => membershipQ.data ?? {}, [membershipQ.data]);
+  const membershipReady = membershipQ.isSuccess;
+  const membershipMap = useMemo(() => buildMembershipMap(membership), [membership]);
+  const listNameById = useMemo(
+    () => new Map(lists.map((list) => [list.id, list.name])),
+    [lists],
+  );
+  const starredAtMap = useMemo(
+    () => buildStarredAtMap(starsQ.data?.pages.map((page) => page.repos) ?? []),
     [starsQ.data],
   );
 
-  /** repo node id -> 所属列表 id */
-  const membership = useMemo(() => {
-    const map = new Map<string, string[]>();
-    for (const list of lists) {
-      for (const repoId of list.repoIds) {
-        const arr = map.get(repoId);
-        if (arr) arr.push(list.id);
-        else map.set(repoId, [list.id]);
-      }
+  const repos: CardRepo[] = useMemo(() => {
+    if (selectedListId) {
+      const items = flattenPages(listItemsQ.data?.pages.map((page) => page.repos));
+      return items.map((repo) => ({ ...repo, starredAt: starredAtMap.get(repo.id) ?? null }));
     }
-    return map;
-  }, [lists]);
+    return flattenPages(starsQ.data?.pages.map((page) => page.repos));
+  }, [selectedListId, listItemsQ.data, starsQ.data, starredAtMap]);
 
-  const listNameById = useMemo(
-    () => new Map(lists.map((l) => [l.id, l.name])),
-    [lists],
+  const filtered = useMemo(() => filterByQuery(repos, search), [repos, search]);
+  const selectedList = lists.find((list) => list.id === selectedListId) ?? null;
+  const selectedRepos = useMemo(
+    () => filtered.filter((repo) => selection.has(repo.id)),
+    [filtered, selection],
   );
+  const activeError = actionError ?? inferError();
 
-  const invalidate = async () => {
-    await Promise.all([
-      qc.invalidateQueries({ queryKey: ['lists'] }),
-      qc.invalidateQueries({ queryKey: ['viewer'] }),
-    ]);
-  };
+  function inferError(): GhErrorInfo | null {
+    const error =
+      (selectedListId ? listItemsQ.error : starsQ.error) ??
+      listsQ.error ??
+      viewerQ.error ??
+      membershipQ.error;
+    return error ? describeError(error) : null;
+  }
 
-  const createMutation = useMutation({
-    mutationFn: (v: { name: string; description: string; isPrivate: boolean }) =>
-      createList(v.name, v.description, v.isPrivate),
-    onSuccess: invalidate,
-    onError: (e) => setActionError(formatError(e)),
-  });
+  const loading = selectedListId ? listItemsQ.isLoading : starsQ.isLoading;
+  const hasNextPage = selectedListId ? !!listItemsQ.hasNextPage : !!starsQ.hasNextPage;
+  const isFetchingNextPage = selectedListId
+    ? listItemsQ.isFetchingNextPage
+    : starsQ.isFetchingNextPage;
+  const { fetchNextPage: fetchNextStarsPage } = starsQ;
+  const { fetchNextPage: fetchNextListItemsPage } = listItemsQ;
+  // 依赖稳定的 fetchNextPage 引用：query 结果对象每次渲染都会重建，直接把它放进依赖会让 effect 每帧重跑
+  const fetchNext = useCallback(() => {
+    if (selectedListId) void fetchNextListItemsPage();
+    else void fetchNextStarsPage();
+  }, [selectedListId, fetchNextListItemsPage, fetchNextStarsPage]);
 
-  const renameMutation = useMutation({
-    mutationFn: (v: { listId: string; name: string }) => updateList(v.listId, { name: v.name }),
-    onSuccess: invalidate,
-    onError: (e) => setActionError(formatError(e)),
-  });
+  const refreshAll = useCallback(() => {
+    void qc.invalidateQueries({ queryKey: ['viewer'] });
+    void qc.invalidateQueries({ queryKey: ['lists'] });
+    void qc.invalidateQueries({ queryKey: ['membership'] });
+    void qc.invalidateQueries({ queryKey: ['stars'] });
+    void qc.invalidateQueries({ queryKey: ['list-items'] });
+  }, [qc]);
 
-  const deleteMutation = useMutation({
-    mutationFn: (listId: string) => deleteList(listId),
-    onSuccess: async () => {
-      if (selectedListId) setSelectedListId(null);
-      await invalidate();
-    },
-    onError: (e) => setActionError(formatError(e)),
-  });
+  // ---------- 归类（P0-1：绝不从乐观更新后的缓存推导 listIds） ----------
 
   const toggleMutation = useMutation({
-    mutationFn: (v: { repoId: string; listId: string }) => {
-      // 读取乐观更新后的最新归属，避免连续勾选时相互覆盖
-      const current = (qc.getQueryData<UserList[]>(['lists']) ?? [])
-        .filter((l) => l.repoIds.has(v.repoId))
-        .map((l) => l.id);
-      const next = current.includes(v.listId)
-        ? current.filter((id) => id !== v.listId)
-        : [...current, v.listId];
-      return updateItemLists(v.repoId, next);
-    },
-    // 乐观更新：点击瞬间改本地缓存，复选框立即反映勾选状态
-    onMutate: async ({ repoId, listId }) => {
-      await qc.cancelQueries({ queryKey: ['lists'] });
-      const prev = qc.getQueryData<UserList[]>(['lists']);
-      qc.setQueryData<UserList[]>(['lists'], (old) =>
-        (old ?? []).map((l) => {
-          if (l.id !== listId) return l;
-          const has = l.repoIds.has(repoId);
-          const repoIds = new Set(l.repoIds);
-          if (has) repoIds.delete(repoId);
-          else repoIds.add(repoId);
-          return { ...l, repoIds, itemCount: l.itemCount + (has ? -1 : 1) };
-        }),
+    mutationFn: (vars: { repoId: string; next: string[] }) =>
+      updateItemLists(vars.repoId, vars.next),
+    onMutate: async (vars) => {
+      await qc.cancelQueries({ queryKey: ['membership'] });
+      const previous = qc.getQueryData<ListMembership>(['membership', listsKey]) ?? {};
+      qc.setQueryData<ListMembership>(['membership', listsKey], (old) =>
+        setRepoLists(old ?? {}, vars.repoId, vars.next),
       );
-      return { prev };
+      return { previous };
     },
-    onError: (e, _v, ctx) => {
-      if (ctx?.prev) qc.setQueryData(['lists'], ctx.prev);
-      setActionError(formatError(e));
+    onError: (error, _vars, context) => {
+      if (context?.previous) {
+        qc.setQueryData(['membership', listsKey], context.previous);
+      }
+      setActionError(describeError(error));
     },
-    onSettled: () => void qc.invalidateQueries({ queryKey: ['lists'] }),
+    onSuccess: (_data, vars) => {
+      const updated = setRepoLists(
+        qc.getQueryData<ListMembership>(['membership', listsKey]) ?? {},
+        vars.repoId,
+        vars.next,
+      );
+      qc.setQueryData(['membership', listsKey], updated);
+      void membershipItem.setValue(serializeMembership(updated));
+    },
+    onSettled: () => {
+      // 只刷新列表计数；整个归属表重取太贵，当前仓库的归属已经在 onSuccess 里定稿
+      void qc.invalidateQueries({ queryKey: ['lists'] });
+    },
   });
 
-  const handleToggle = (repoId: string, listId: string) => {
-    setPendingRepoId(repoId);
+  const handleToggleList = (repo: CardRepo, listId: string) => {
+    const previous = membershipOf(membershipMap, repo.id);
     setActionError(null);
-    toggleMutation.mutate(
-      { repoId, listId },
-      { onSettled: () => setPendingRepoId(null) },
-    );
+    toggleMutation.mutate({ repoId: repo.id, next: toggledListIds(previous, listId) });
   };
 
-  const selectedList = lists.find((l) => l.id === selectedListId) ?? null;
+  const handleRemoveFromList = (repo: CardRepo, listId: string) => {
+    const previous = membershipOf(membershipMap, repo.id);
+    if (!previous.includes(listId)) return;
+    setActionError(null);
+    toggleMutation.mutate({
+      repoId: repo.id,
+      next: previous.filter((id) => id !== listId),
+    });
+  };
 
-  const filtered: StarredRepo[] = useMemo(() => {
-    let result = allRepos;
-    if (selectedList) result = result.filter((r) => selectedList.repoIds.has(r.id));
-    const q = search.trim().toLowerCase();
-    if (q) {
-      result = result.filter(
-        (r) =>
-          r.nameWithOwner.toLowerCase().includes(q) ||
-          (r.description ?? '').toLowerCase().includes(q),
-      );
+  // ---------- 批量操作 ----------
+
+  const addSelectionToList = async (listId: string) => {
+    const targets = selectedRepos;
+    if (targets.length === 0) return;
+    setBatchBusy(true);
+    setActionError(null);
+    try {
+      await mapWithConcurrency(targets, BATCH_CONCURRENCY, async (repo) => {
+        const previous = membershipOf(membershipMap, repo.id);
+        if (previous.includes(listId)) return;
+        await updateItemLists(repo.id, [...previous, listId]);
+      });
+      await qc.invalidateQueries({ queryKey: ['membership'] });
+      setSelection(new Set());
+    } catch (error) {
+      setActionError(describeError(error));
+      void qc.invalidateQueries({ queryKey: ['membership'] });
+    } finally {
+      setBatchBusy(false);
+      void qc.invalidateQueries({ queryKey: ['lists'] });
     }
-    return result;
-  }, [allRepos, selectedList, search]);
+  };
+
+  const requestUnstar = (targets: CardRepo[]) => {
+    if (targets.length === 0) return;
+    setConfirmRequest({
+      title:
+        targets.length === 1
+          ? `取消星标「${targets[0]?.nameWithOwner}」？`
+          : `取消星标 ${targets.length} 个仓库？`,
+      description: '取消星标会把这些仓库从 Stars 与所有列表中移除，无法撤销（之后可以重新星标）。',
+      confirmLabel: '取消星标',
+      danger: true,
+      run: async () => {
+        await mapWithConcurrency(targets, BATCH_CONCURRENCY, (repo) => removeStar(repo.id));
+
+        // 取消星标后仓库会从所有列表消失：先清掉本地快照里的幽灵条目，
+        // 否则归属缓存过期前再归类会把「已不存在的仓库」写进 listIds，服务端会直接报错
+        const current = qc.getQueryData<ListMembership>(['membership', listsKey]);
+        if (current) {
+          const cleaned = targets.reduce(
+            (membership, repo) => removeRepoFromMembership(membership, repo.id),
+            current,
+          );
+          qc.setQueryData(['membership', listsKey], cleaned);
+          await membershipItem.setValue(serializeMembership(cleaned));
+        }
+
+        setSelection(new Set());
+        setSelectionMode(false);
+        await Promise.all([
+          qc.invalidateQueries({ queryKey: ['stars'] }),
+          qc.invalidateQueries({ queryKey: ['list-items'] }),
+          qc.invalidateQueries({ queryKey: ['membership'] }),
+          qc.invalidateQueries({ queryKey: ['lists'] }),
+          qc.invalidateQueries({ queryKey: ['viewer'] }),
+        ]);
+      },
+    });
+  };
+
+  const requestDeleteList = (list: UserList) => {
+    setConfirmRequest({
+      title: `删除列表「${list.name}」？`,
+      description: '列表会被删除，里面的仓库不会被取消星标。',
+      confirmLabel: '删除',
+      danger: true,
+      run: async () => {
+        await deleteList(list.id);
+        if (selectedListId === list.id) setSelectedListId(null);
+        await Promise.all([
+          qc.invalidateQueries({ queryKey: ['lists'] }),
+          qc.invalidateQueries({ queryKey: ['membership'] }),
+        ]);
+      },
+    });
+  };
+
+  const runConfirm = async () => {
+    if (!confirmRequest) return;
+    setConfirmBusy(true);
+    try {
+      await confirmRequest.run();
+      setConfirmRequest(null);
+    } catch (error) {
+      setConfirmRequest(null);
+      setActionError(describeError(error));
+    } finally {
+      setConfirmBusy(false);
+    }
+  };
+
+  // ---------- 列表管理 ----------
+
+  const handleCreateList = async (name: string, description: string, isPrivate: boolean) => {
+    setActionError(null);
+    try {
+      await createList(name, description, isPrivate);
+      await qc.invalidateQueries({ queryKey: ['lists'] });
+    } catch (error) {
+      setActionError(describeError(error));
+      throw error;
+    }
+  };
+
+  const handleRenameList = async (listId: string, name: string) => {
+    setActionError(null);
+    try {
+      await updateList(listId, { name });
+      await qc.invalidateQueries({ queryKey: ['lists'] });
+    } catch (error) {
+      setActionError(describeError(error));
+      throw error;
+    }
+  };
+
+  // ---------- 选择 ----------
+
+  const clearSelection = () => {
+    setSelection(new Set());
+    setSelectionMode(false);
+  };
+
+  const toggleSelectionMode = () => {
+    if (selectionMode) clearSelection();
+    else setSelectionMode(true);
+  };
+
+  const selectRepo = (repoId: string, checked: boolean) => {
+    setSelection((previous) => {
+      const next = new Set(previous);
+      if (checked) next.add(repoId);
+      else next.delete(repoId);
+      return next;
+    });
+  };
+
+  // ---------- 渲染 ----------
 
   if (view === 'settings') {
     return (
       <div className="min-h-screen">
-        <header className="flex items-center gap-3 border-b border-neutral-200 bg-white px-4 py-3">
-          <button
-            type="button"
+        <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-border bg-background/80 px-4 py-2.5 backdrop-blur">
+          <Button
+            variant="ghost"
+            size="icon-sm"
             title="返回"
-            onClick={() => setView('main')}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-md hover:bg-neutral-100"
+            aria-label="返回"
+            onClick={() => navigate('stars')}
+            className="text-muted-foreground"
           >
-            <ArrowLeft size={16} />
-          </button>
-          <h1 className="text-sm font-semibold">GitHub Star 管理器 · 设置</h1>
+            <ArrowLeft className="size-4" />
+          </Button>
+          <h1 className="text-sm font-semibold tracking-tight">GitHub Star 管理器 · 设置</h1>
         </header>
-        <SettingsPanel />
+        <SettingsPanel onSaved={refreshAll} />
       </div>
     );
   }
 
-  const total = allRepos.length;
+  const loadedCount = filtered.length;
+  const needsToken = activeError?.kind === 'no-token' || activeError?.kind === 'auth';
 
   return (
     <div className="flex h-screen flex-col">
-      <header className="flex items-center gap-3 border-b border-neutral-200 bg-white px-4 py-3">
-        <h1 className="text-sm font-semibold">GitHub Star 管理器</h1>
+      <header className="flex items-center gap-3 border-b border-border bg-background/80 px-4 py-2.5 backdrop-blur">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
+            <Star className="size-3.5" fill="currentColor" strokeWidth={0} />
+          </span>
+          <h1 className="truncate text-sm font-semibold tracking-tight">GitHub Star 管理器</h1>
+        </div>
+
         {viewerQ.isSuccess && (
-          <span className="flex items-center gap-1.5 text-xs text-neutral-500">
-            <img src={viewerQ.data.avatarUrl} alt="" className="h-4 w-4 rounded-full" />
-            {viewerQ.data.login}
+          <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+            <img
+              src={viewerQ.data.avatarUrl}
+              alt=""
+              className="size-4 shrink-0 rounded-full ring-1 ring-border"
+            />
+            <span className="truncate">{viewerQ.data.login}</span>
           </span>
         )}
+
         <div className="relative ml-auto w-64">
-          <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-400" />
-          <input
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(event) => setSearch(event.target.value)}
             placeholder="搜索仓库…"
-            className="w-full rounded-lg border border-neutral-300 py-1.5 pl-8 pr-3 text-xs outline-none focus:border-neutral-500"
+            aria-label="搜索仓库"
+            className="h-8 pl-8 pr-8 text-xs"
           />
+          {search && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              title="清空搜索"
+              aria-label="清空搜索"
+              onClick={() => setSearch('')}
+              className="absolute right-0.5 top-1/2 size-7 -translate-y-1/2 text-muted-foreground"
+            >
+              <X className="size-3" />
+            </Button>
+          )}
         </div>
-        <button
-          type="button"
-          title="刷新"
-          onClick={() => {
-            void qc.invalidateQueries();
-          }}
-          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-neutral-500 hover:bg-neutral-100"
-        >
-          <RefreshCw size={15} className={starsQ.isFetching ? 'animate-spin' : ''} />
-        </button>
-        <button
-          type="button"
-          title="设置"
-          onClick={() => setView('settings')}
-          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-neutral-500 hover:bg-neutral-100"
-        >
-          <Settings size={15} />
-        </button>
+
+        <div className="flex shrink-0 items-center gap-0.5">
+          <Button
+            variant={selectionMode ? 'secondary' : 'ghost'}
+            size="icon-sm"
+            title={selectionMode ? '退出多选' : '多选'}
+            aria-label="多选"
+            aria-pressed={selectionMode}
+            onClick={toggleSelectionMode}
+            className={selectionMode ? 'text-primary' : 'text-muted-foreground'}
+          >
+            <CheckSquare className="size-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            title="刷新全部数据"
+            aria-label="刷新全部数据"
+            onClick={refreshAll}
+            className="text-muted-foreground"
+          >
+            <RefreshCw
+              className={`size-4 ${
+                starsQ.isFetching || membershipQ.isFetching ? 'animate-spin' : ''
+              }`}
+            />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            title="设置"
+            aria-label="设置"
+            onClick={() => navigate('settings')}
+            className="text-muted-foreground"
+          >
+            <Settings className="size-4" />
+          </Button>
+        </div>
       </header>
 
       <div className="flex min-h-0 flex-1">
@@ -219,83 +501,133 @@ export default function App() {
           loading={listsQ.isLoading}
           allCount={viewerQ.data?.starredTotal}
           selectedListId={selectedListId}
-          onSelect={setSelectedListId}
-          onCreate={(name, description, isPrivate) =>
-            createMutation.mutateAsync({ name, description, isPrivate })
-          }
-          onRename={(listId, name) => renameMutation.mutateAsync({ listId, name })}
-          onDelete={(list) => {
-            if (window.confirm(`确定删除列表「${list.name}」？其中的仓库不会被取消星标。`)) {
-              setActionError(null);
-              deleteMutation.mutate(list.id);
-            }
+          onSelect={(listId) => {
+            setSelectedListId(listId);
+            clearSelection();
           }}
+          onCreate={handleCreateList}
+          onRename={handleRenameList}
+          onDelete={requestDeleteList}
         />
 
-        <main className="min-w-0 flex-1 overflow-y-auto p-4">
-          {(actionError || starsQ.isError || listsQ.isError || viewerQ.isError) && (
-            <div className="mb-3 break-all rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-              {actionError ??
-                formatError(starsQ.error ?? listsQ.error ?? viewerQ.error)}
+        <div className="relative flex min-w-0 flex-1 flex-col">
+          {activeError && (
+            <div className="mx-4 mt-3 flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+              <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <p className="font-medium">{activeError.title}</p>
+                {activeError.hint && (
+                  <p className="mt-0.5 break-words leading-5 text-destructive/80">
+                    {activeError.hint}
+                  </p>
+                )}
+              </div>
+              {needsToken && (
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  className="h-6 shrink-0 px-2 text-[11px]"
+                  onClick={() => navigate('settings')}
+                >
+                  去设置
+                </Button>
+              )}
+              {actionError && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  title="关闭提示"
+                  aria-label="关闭提示"
+                  onClick={() => setActionError(null)}
+                  className="size-6 shrink-0 text-destructive hover:bg-destructive/10"
+                >
+                  <X className="size-3" />
+                </Button>
+              )}
             </div>
           )}
 
-          {starsQ.isLoading ? (
-            <p className="flex items-center gap-1.5 text-sm text-neutral-500">
-              <Loader2 size={14} className="animate-spin" /> 正在加载星标仓库…
-            </p>
-          ) : (
-            <>
-              <div className="mb-3 text-xs text-neutral-500">
-                {selectedList ? (
-                  <>
-                    列表「{selectedList.name}」共 {selectedList.itemCount.toLocaleString()} 个仓库
-                    {total > 0 && `，已加载 ${total.toLocaleString()} 个`}
-                  </>
-                ) : (
-                  <>已加载 {total.toLocaleString()} 个星标仓库{viewerQ.data && ` / 共 ${viewerQ.data.starredTotal.toLocaleString()} 个`}</>
-                )}
-              </div>
-              <div className="grid grid-cols-1 gap-3 xl:grid-cols-2 2xl:grid-cols-3">
-                {filtered.map((repo) => (
-                  <RepoCard
-                    key={repo.id}
-                    repo={repo}
-                    lists={lists}
-                    memberListIds={membership.get(repo.id) ?? []}
-                    listNameById={listNameById}
-                    busy={pendingRepoId === repo.id}
-                    onToggle={(listId) => handleToggle(repo.id, listId)}
-                  />
-                ))}
-              </div>
-              {starsQ.hasNextPage && (
-                <div className="mt-4 text-center">
-                  <button
-                    type="button"
-                    onClick={() => void starsQ.fetchNextPage()}
-                    disabled={starsQ.isFetchingNextPage}
-                    className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-xs hover:bg-neutral-100 disabled:opacity-60"
-                  >
-                    {starsQ.isFetchingNextPage ? (
-                      <span className="inline-flex items-center gap-1.5">
-                        <Loader2 size={13} className="animate-spin" /> 加载中…
-                      </span>
-                    ) : (
-                      '加载更多'
-                    )}
-                  </button>
-                </div>
-              )}
-              {!starsQ.isLoading && filtered.length === 0 && (
-                <p className="mt-8 text-center text-sm text-neutral-400">
-                  {search ? '没有匹配的仓库' : selectedList ? '该列表暂无仓库，可在仓库卡片右上角归类添加' : '暂无星标仓库'}
-                </p>
-              )}
-            </>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3 text-xs text-muted-foreground">
+            {selectedList ? (
+              <span>
+                列表「<span className="font-medium text-foreground">{selectedList.name}</span>」共{' '}
+                {selectedList.itemCount.toLocaleString()} 个仓库
+                {repos.length > 0 && `，已加载 ${repos.length.toLocaleString()} 个`}
+              </span>
+            ) : (
+              <span>
+                已加载 {repos.length.toLocaleString()} 个星标仓库
+                {viewerQ.data && ` / 共 ${viewerQ.data.starredTotal.toLocaleString()} 个`}
+              </span>
+            )}
+            {search && <span className="tabular-nums">匹配 {loadedCount.toLocaleString()} 个</span>}
+            {lists.length > 0 && !membershipReady && (
+              <span className="inline-flex items-center gap-1 text-amber-600">
+                <Loader2 className="size-3 animate-spin" />
+                列表归属加载中…
+              </span>
+            )}
+          </div>
+
+          <RepoGrid
+            repos={filtered}
+            lists={lists}
+            listNameById={listNameById}
+            membershipMap={membershipMap}
+            membershipReady={membershipReady}
+            pendingRepoId={toggleMutation.isPending ? (toggleMutation.variables?.repoId ?? null) : null}
+            selectionMode={selectionMode}
+            selection={selection}
+            currentListId={selectedListId}
+            loading={loading}
+            emptyText={
+              search
+                ? '没有匹配的仓库'
+                : selectedList
+                  ? '该列表暂无仓库'
+                  : '暂无星标仓库'
+            }
+            emptyHint={
+              !search && selectedList
+                ? '在任意仓库卡片右上角的「归类」菜单里把仓库加进这个列表'
+                : undefined
+            }
+            hasNextPage={hasNextPage}
+            isFetchingNextPage={isFetchingNextPage}
+            resetKey={`${selectedListId ?? 'all'}|${search}`}
+            onFetchNextPage={fetchNext}
+            onSelect={selectRepo}
+            onToggleList={handleToggleList}
+            onUnstar={(repo) => requestUnstar([repo])}
+            onRemoveFromList={handleRemoveFromList}
+          />
+
+          {selectionMode && (
+            <SelectionBar
+              count={selectedRepos.length}
+              lists={lists}
+              busy={batchBusy}
+              onAddToList={addSelectionToList}
+              onUnstar={() => requestUnstar(selectedRepos)}
+              onSelectAll={() => setSelection(new Set(filtered.map((repo) => repo.id)))}
+              onClear={clearSelection}
+            />
           )}
-        </main>
+        </div>
       </div>
+
+      <ConfirmDialog
+        open={!!confirmRequest}
+        title={confirmRequest?.title ?? ''}
+        description={confirmRequest?.description}
+        confirmLabel={confirmRequest?.confirmLabel}
+        danger={confirmRequest?.danger}
+        busy={confirmBusy}
+        onConfirm={() => void runConfirm()}
+        onCancel={() => {
+          if (!confirmBusy) setConfirmRequest(null);
+        }}
+      />
     </div>
   );
 }

@@ -1,118 +1,219 @@
 import { useEffect, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Eye, EyeOff, Loader2 } from 'lucide-react';
-import { tokenItem } from '../lib/storage';
-import { fetchViewer, formatError } from '../lib/github';
+import { useQuery } from '@tanstack/react-query';
+import { Check, Eye, EyeOff, Loader2, LogOut } from 'lucide-react';
+import { fetchViewer } from '../lib/github/queries';
+import { describeError } from '../lib/github/errors';
+import { maskToken } from '../lib/format';
+import { loadToken, saveToken } from '../lib/storage';
+import { Badge } from './ui/badge';
+import { Button } from './ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
+import { Input } from './ui/input';
+
+interface SettingsPanelProps {
+  /** Token 变更后由上层决定刷新哪些缓存 */
+  onSaved: () => void;
+}
+
+const CREATE_TOKEN_URL =
+  'https://github.com/settings/tokens/new?scopes=repo,user&description=GitHub%20Star%20%E7%AE%A1%E7%90%86%E5%99%A8';
+const CREATE_FINE_GRAINED_URL =
+  'https://github.com/settings/personal-access-tokens/new?name=GitHub%20Star%20%E7%AE%A1%E7%90%86%E5%99%A8&description=%E7%AE%A1%E7%90%86%20GitHub%20%E6%98%9F%E6%A0%87%E4%B8%8E%E5%88%97%E8%A1%A8&starring=write&expires_in=none';
 
 /** 设置面板：管理 GitHub Token */
-export default function SettingsPanel() {
-  const qc = useQueryClient();
+export default function SettingsPanel({ onSaved }: SettingsPanelProps) {
   const [token, setToken] = useState('');
+  const [initialToken, setInitialToken] = useState('');
   const [loaded, setLoaded] = useState(false);
   const [show, setShow] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const viewerQ = useQuery({ queryKey: ['viewer'], queryFn: fetchViewer, retry: false });
+  const viewerError = viewerQ.error ? describeError(viewerQ.error) : null;
 
   useEffect(() => {
-    tokenItem.getValue().then((v) => {
-      setToken(v);
-      setLoaded(true);
-    });
+    let cancelled = false;
+    loadToken()
+      .then((value) => {
+        if (cancelled) return;
+        setToken(value);
+        setInitialToken(value);
+        setLoaded(true);
+      })
+      .catch(() => {
+        if (!cancelled) setLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const saveToken = async () => {
-    await tokenItem.setValue(token.trim());
-    setSaved(true);
-    setTimeout(() => setSaved(false), 1500);
-    await qc.invalidateQueries();
+  const persistToken = async (value: string) => {
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await saveToken(value);
+      setInitialToken(value.trim());
+      setSaved(true);
+      window.setTimeout(() => setSaved(false), 1500);
+      onSaved();
+    } catch (error) {
+      setSaveError(describeError(error).title);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleBlur = () => {
+    if (!loaded || saving) return;
+    if (token.trim() === initialToken.trim()) return;
+    void persistToken(token);
   };
 
   return (
-    <div className="mx-auto max-w-xl space-y-4 p-6">
-      <h2 className="text-base font-semibold">设置</h2>
-
-      <div className="rounded-lg border border-neutral-200 bg-white p-4">
-        <label className="text-sm font-medium" htmlFor="token-input">
-          GitHub Personal Access Token
-        </label>
-        <p className="mt-1 text-xs leading-5 text-neutral-500">
-          点击下方「创建 Token」，权限已预选好（经典 Token，<code className="mx-1 rounded bg-neutral-100 px-1">repo</code>
-          +
-          <code className="mx-1 rounded bg-neutral-100 px-1">user</code>
-          scope，归类仓库到列表的写入操作必需
-          <code className="mx-1 rounded bg-neutral-100 px-1">user</code>
-          ），进入后无需勾选任何选项，选一个有效期，点页面底部「Generate
-          token」，复制生成的令牌粘贴到输入框（失焦自动保存）。Token 仅保存在本机浏览器中。
+    <div className="mx-auto w-full max-w-2xl space-y-5 px-6 py-8">
+      <div>
+        <h2 className="text-lg font-semibold tracking-tight">设置</h2>
+        <p className="mt-1 text-xs leading-5 text-muted-foreground">
+          Token 只保存在本机浏览器的扩展存储中，不会上传到任何服务器。
         </p>
-        <div className="mt-2 flex items-center gap-2">
-          <div className="relative flex-1">
-            <input
-              id="token-input"
-              type={show ? 'text' : 'password'}
-              value={token}
-              placeholder="ghp_xxxx 或 github_pat_xxxx"
-              disabled={!loaded}
-              onChange={(e) => setToken(e.target.value)}
-              onBlur={saveToken}
-              className="w-full rounded-lg border border-neutral-300 px-3 py-2 pr-9 font-mono text-xs outline-none focus:border-neutral-500"
-            />
-            <button
-              type="button"
-              title={show ? '隐藏' : '显示'}
-              onClick={() => setShow((v) => !v)}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-700"
-            >
-              {show ? <EyeOff size={15} /> : <Eye size={15} />}
-            </button>
-          </div>
-          <a
-            href="https://github.com/settings/tokens/new?scopes=repo,user&description=GitHub%20Star%20%E7%AE%A1%E7%90%86%E5%99%A8"
-            target="_blank"
-            rel="noreferrer"
-            className="shrink-0 rounded-lg border border-neutral-300 px-3 py-2 text-xs hover:bg-neutral-100"
-          >
-            创建 Token
-          </a>
-        </div>
-        <details className="mt-2 text-xs text-neutral-500">
-          <summary className="cursor-pointer hover:text-neutral-700">
-            想用更小权限的细粒度 Token？
-          </summary>
-          <p className="mt-1">
-            实测细粒度 Token 仅勾 Starring 权限时，Lists 相关 GraphQL 查询会返回 502（GitHub
-            服务端兼容问题），不建议使用。
-          </p>
-          <a
-            href="https://github.com/settings/personal-access-tokens/new?name=GitHub%20Star%20%E7%AE%A1%E7%90%86%E5%99%A8&description=%E7%AE%A1%E7%90%86%20GitHub%20%E6%98%9F%E6%A0%87%E4%B8%8E%E5%88%97%E8%A1%A8&starring=write&expires_in=none"
-            target="_blank"
-            rel="noreferrer"
-            className="mt-1 inline-block text-sky-700 hover:underline"
-          >
-            创建细粒度 Token（仅 Starring，可能 502）↗
-          </a>
-        </details>
-        {saved && <p className="mt-2 text-xs text-emerald-600">已保存</p>}
       </div>
 
-      <div className="rounded-lg border border-neutral-200 bg-white p-4">
-        <h3 className="text-sm font-medium">连接状态</h3>
-        {viewerQ.isLoading && (
-          <p className="mt-2 flex items-center gap-1.5 text-xs text-neutral-500">
-            <Loader2 size={13} className="animate-spin" /> 正在验证…
-          </p>
-        )}
-        {viewerQ.isError && (
-          <p className="mt-2 break-all text-xs text-red-600">{formatError(viewerQ.error)}</p>
-        )}
-        {viewerQ.isSuccess && (
-          <p className="mt-2 flex items-center gap-2 text-xs text-neutral-700">
-            <img src={viewerQ.data.avatarUrl} alt="" className="h-5 w-5 rounded-full" />
-            已登录：{viewerQ.data.login}
-            （星标 {viewerQ.data.starredTotal.toLocaleString()} 个）
-          </p>
-        )}
-      </div>
+      <Card>
+        <CardHeader className="flex-row items-start justify-between gap-3">
+          <div className="space-y-1">
+            <CardTitle>GitHub Personal Access Token</CardTitle>
+            <CardDescription>
+              需要 classic Token，勾选 <code className="rounded bg-muted px-1">repo</code> 与{' '}
+              <code className="rounded bg-muted px-1">user</code> scope（归类写入必需{' '}
+              <code className="rounded bg-muted px-1">user</code>）。进入创建页后无需再勾选，选有效期后生成并粘贴到这里，失焦自动保存。
+            </CardDescription>
+          </div>
+          {initialToken && (
+            <Badge variant="outline" className="shrink-0 font-mono font-normal" title="当前已保存的 Token">
+              {maskToken(initialToken)}
+            </Badge>
+          )}
+        </CardHeader>
+
+        <CardContent className="space-y-2.5">
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1">
+              <Input
+                id="token-input"
+                type={show ? 'text' : 'password'}
+                value={token}
+                placeholder="ghp_xxxx 或 github_pat_xxxx"
+                aria-label="GitHub Personal Access Token"
+                autoComplete="off"
+                spellCheck={false}
+                disabled={!loaded}
+                onChange={(event) => setToken(event.target.value)}
+                onBlur={handleBlur}
+                className="h-9 pr-9 font-mono text-xs"
+              />
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                title={show ? '隐藏' : '显示'}
+                aria-label={show ? '隐藏 Token' : '显示 Token'}
+                onClick={() => setShow((value) => !value)}
+                className="absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground"
+              >
+                {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+              </Button>
+            </div>
+            <Button variant="outline" size="default" asChild className="h-9 shrink-0">
+              <a href={CREATE_TOKEN_URL} target="_blank" rel="noreferrer">
+                创建 Token
+              </a>
+            </Button>
+          </div>
+
+          <div className="flex min-h-6 items-center gap-2 text-xs">
+            {saving && (
+              <span className="inline-flex items-center gap-1 text-muted-foreground">
+                <Loader2 className="size-3 animate-spin" /> 保存中…
+              </span>
+            )}
+            {saved && (
+              <span className="inline-flex items-center gap-1 text-emerald-600">
+                <Check className="size-3" /> 已保存
+              </span>
+            )}
+            {saveError && <span className="text-destructive">{saveError}</span>}
+            {initialToken && !saving && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="ml-auto text-muted-foreground hover:text-destructive"
+                onClick={() => {
+                  setToken('');
+                  void persistToken('');
+                }}
+              >
+                <LogOut className="size-3" /> 清除 Token
+              </Button>
+            )}
+          </div>
+
+          <details className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+            <summary className="cursor-pointer font-medium text-foreground/80">
+              想用更小权限的细粒度 Token？
+            </summary>
+            <p className="mt-1.5 leading-5">
+              实测细粒度 Token 仅勾 Starring 权限时，Lists 相关 GraphQL 查询会返回 502（GitHub
+              服务端兼容问题），不建议使用。
+            </p>
+            <a
+              href={CREATE_FINE_GRAINED_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-1 inline-block text-link hover:underline"
+            >
+              创建细粒度 Token（仅 Starring，可能 502）↗
+            </a>
+          </details>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>连接状态</CardTitle>
+          <CardDescription>保存 Token 后会自动验证一次。</CardDescription>
+        </CardHeader>
+        <CardContent className="pt-3">
+          {viewerQ.isLoading && (
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Loader2 className="size-3 animate-spin" /> 正在验证…
+            </p>
+          )}
+          {viewerError && (
+            <div className="rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2 text-xs">
+              <p className="font-medium text-destructive">{viewerError.title}</p>
+              {viewerError.hint && (
+                <p className="mt-0.5 leading-5 text-destructive/80">{viewerError.hint}</p>
+              )}
+            </div>
+          )}
+          {viewerQ.isSuccess && (
+            <div className="flex items-center gap-2.5">
+              <img src={viewerQ.data.avatarUrl} alt="" className="size-8 rounded-full ring-1 ring-border" />
+              <div className="text-xs">
+                <p className="font-medium">{viewerQ.data.login}</p>
+                <p className="mt-0.5 text-muted-foreground">
+                  星标 {viewerQ.data.starredTotal.toLocaleString()} 个
+                </p>
+              </div>
+              <Badge variant="success" className="ml-auto">
+                已连接
+              </Badge>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
