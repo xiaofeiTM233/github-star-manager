@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+﻿import { useQuery } from '@tanstack/react-query';
 import { LayoutGrid, Loader2, Settings, Star } from 'lucide-react';
 import { describeError } from '../../lib/github/errors';
 import { fetchLists, fetchViewer } from '../../lib/github/queries';
@@ -24,20 +24,20 @@ export default function App() {
         </div>
         <div className="min-w-0">
           <h1 className="truncate text-sm font-semibold leading-tight">GitHub Star 管理器</h1>
-          <p className="text-[11px] text-muted-foreground">浏览 Stars，归类到 Lists</p>
+          <p className="text-[13px] text-muted-foreground">浏览 Stars，归类到 Lists</p>
         </div>
       </div>
 
       <Card className="mt-3">
         <CardContent className="p-3">
           {viewerQ.isLoading && (
-            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <p className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
               <Loader2 className="size-3 animate-spin" /> 正在连接 GitHub…
             </p>
           )}
 
           {viewerError && (
-            <div className="text-xs">
+            <div className="text-[13px]">
               <p className="font-medium text-destructive">{viewerError.title}</p>
               {viewerError.hint && (
                 <p className="mt-0.5 break-words leading-5 text-muted-foreground">
@@ -60,7 +60,7 @@ export default function App() {
                   alt=""
                   className="size-9 rounded-full ring-1 ring-border"
                 />
-                <div className="min-w-0 text-xs">
+                <div className="min-w-0 text-[13px]">
                   <p className="truncate font-semibold">{viewerQ.data.login}</p>
                   <p className="mt-0.5 text-muted-foreground">已连接 GitHub</p>
                 </div>
