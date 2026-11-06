@@ -7,6 +7,8 @@ export interface VirtualGridOptions {
   rowHeight: number;
   gap: number;
   overscanRows?: number;
+  /** 最大列数：列表视图固定 1，网格视图由宽度档位决定（窄 1 / 标准 2 / 宽 4） */
+  maxColumns?: number;
 }
 
 export interface VirtualGridResult {
@@ -33,7 +35,7 @@ export function useVirtualGrid(
   containerRef: { readonly current: HTMLElement | null },
   options: VirtualGridOptions,
 ): VirtualGridResult {
-  const { itemCount, rowHeight, gap, overscanRows = 4 } = options;
+  const { itemCount, rowHeight, gap, overscanRows = 4, maxColumns = 4 } = options;
   const stride = rowHeight + gap;
 
   const [scrollTop, setScrollTop] = useState(0);
@@ -73,12 +75,9 @@ export function useVirtualGrid(
     };
   }, [containerRef]);
 
-  const columns =
-    viewport.width >= MIN_COL_WIDTH * 3.5
-      ? 3
-      : viewport.width >= MIN_COL_WIDTH * 2.2
-        ? 2
-        : 1;
+  // 宽度装得下几列就排几列，但不超过档位允许的上限
+  const fits = Math.floor((viewport.width + gap) / (MIN_COL_WIDTH + gap));
+  const columns = Math.max(1, Math.min(maxColumns, fits));
 
   const totalRows = Math.ceil(itemCount / columns);
   const totalHeight = totalRows > 0 ? totalRows * stride - gap : 0;

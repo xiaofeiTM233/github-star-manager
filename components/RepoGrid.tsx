@@ -1,12 +1,12 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Loader2, Star } from 'lucide-react';
-import RepoCard from './RepoCard';
+import RepoCard, { CARD_HEIGHT } from './RepoCard';
 import { Button } from './ui/button';
 import { Skeleton } from './ui/skeleton';
 import { useVirtualGrid } from '../hooks/useVirtualGrid';
 import type { CardRepo, UserList } from '../lib/github/types';
+import type { RepoLayout } from '../lib/storage';
 
-export const CARD_HEIGHT = 132;
 export const CARD_GAP = 12;
 
 interface RepoGridProps {
@@ -24,7 +24,11 @@ interface RepoGridProps {
   emptyHint?: ReactNode;
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
-  /** 变化时回到顶部：切换列表、改搜索词都算 */
+  /** 网格或列表 */
+  layout: RepoLayout;
+  /** 网格布局下的最大列数（由宽度档位决定） */
+  maxColumns: number;
+  /** 变化时回到顶部：切换列表、改搜索词、换布局都算 */
   resetKey: string;
   onFetchNextPage: () => void;
   onSelect: (repoId: string, checked: boolean) => void;
@@ -48,6 +52,8 @@ export default function RepoGrid({
   emptyHint,
   hasNextPage,
   isFetchingNextPage,
+  layout,
+  maxColumns,
   resetKey,
   onFetchNextPage,
   onSelect,
@@ -56,14 +62,17 @@ export default function RepoGrid({
   onRemoveFromList,
 }: RepoGridProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const isList = layout === 'list';
+  const rowHeight = CARD_HEIGHT[layout];
   const grid = useVirtualGrid(scrollRef, {
     itemCount: repos.length,
-    rowHeight: CARD_HEIGHT,
+    rowHeight,
     gap: CARD_GAP,
+    maxColumns: isList ? 1 : maxColumns,
   });
   const { scrollToTop, nearEnd } = grid;
 
-  // 换列表/改搜索后视口里的数据整体变了，继续停在原来的滚动位置没有意义
+  // 换列表/改搜索/换布局后视口里的数据整体变了，继续停在原来的滚动位置没有意义
   useEffect(() => {
     scrollToTop();
   }, [resetKey, scrollToTop]);
@@ -78,9 +87,16 @@ export default function RepoGrid({
   return (
     <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 pt-3">
       {loading && (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
+        <div
+          className="grid gap-3"
+          style={{ gridTemplateColumns: `repeat(${Math.max(1, grid.columns)}, minmax(0, 1fr))` }}
+        >
           {Array.from({ length: 6 }, (_, index) => (
-            <Skeleton key={index} className="h-[132px] rounded-xl" />
+            <Skeleton
+              key={index}
+              className="rounded-xl"
+              style={{ height: rowHeight }}
+            />
           ))}
         </div>
       )}
@@ -123,6 +139,7 @@ export default function RepoGrid({
                     selectionMode={selectionMode}
                     selected={selection.has(repo.id)}
                     currentListId={currentListId}
+                    layout={layout}
                     onSelect={(checked) => onSelect(repo.id, checked)}
                     onToggleList={(listId) => onToggleList(repo, listId)}
                     onUnstar={() => onUnstar(repo)}

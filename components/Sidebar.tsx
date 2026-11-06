@@ -80,30 +80,30 @@ export default function Sidebar({
 
   const rowClass = (selected: boolean) =>
     cn(
-      'flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-sm transition-colors',
+      'flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors',
       selected
-        ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
-        : 'text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground',
+        ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+        : 'text-foreground/75 hover:bg-sidebar-accent/70 hover:text-foreground',
     );
 
   return (
-    <aside className="flex w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar">
+    <aside className="flex w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar">
       <div className="px-2 pt-3">
         <button type="button" onClick={() => onSelect(null)} className={rowClass(selectedListId === null)}>
           <span className="flex min-w-0 items-center gap-2">
-            <Star className="size-3.5 shrink-0" />
+            <Star className="size-4 shrink-0" />
             <span className="truncate">全部星标</span>
           </span>
           {allCount !== undefined && (
-            <span className="shrink-0 tabular-nums text-[11px] text-muted-foreground">
+            <span className="shrink-0 tabular-nums text-xs font-normal text-muted-foreground">
               {allCount.toLocaleString()}
             </span>
           )}
         </button>
       </div>
 
-      <div className="mt-4 flex items-center justify-between px-3">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+      <div className="mt-5 flex items-center justify-between px-3">
+        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           列表
         </span>
         <Button
@@ -114,7 +114,7 @@ export default function Sidebar({
           onClick={() => setCreating((value) => !value)}
           className="text-muted-foreground"
         >
-          <Plus className="size-3.5" />
+          <Plus className="size-4" />
         </Button>
       </div>
 
@@ -133,7 +133,7 @@ export default function Sidebar({
               if (event.key === 'Enter') void submitCreate();
               if (event.key === 'Escape') setCreating(false);
             }}
-            className="h-7 text-xs"
+            className="h-8 text-sm"
           />
           <Input
             value={description}
@@ -144,9 +144,9 @@ export default function Sidebar({
               if (event.key === 'Enter') void submitCreate();
               if (event.key === 'Escape') setCreating(false);
             }}
-            className="h-7 text-xs"
+            className="h-8 text-sm"
           />
-          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+          <label className="flex items-center gap-2 text-[13px] text-foreground/80">
             <Checkbox
               checked={isPrivate}
               onCheckedChange={(value) => setIsPrivate(value === true)}
@@ -154,24 +154,25 @@ export default function Sidebar({
             />
             私有列表
           </label>
-          <div className="flex justify-end gap-1">
+          <div className="flex justify-end gap-1.5">
             <Button
-              variant="ghost"
-              size="icon-sm"
+              variant="outline"
+              size="sm"
               title="取消"
               aria-label="取消新建列表"
               onClick={() => setCreating(false)}
             >
-              <X className="size-3" />
+              <X className="size-3.5" /> 取消
             </Button>
             <Button
-              size="icon-sm"
+              size="sm"
               title="创建"
               aria-label="创建列表"
               disabled={submitting}
               onClick={() => void submitCreate()}
             >
-              {submitting ? <Loader2 className="size-3 animate-spin" /> : <Check className="size-3" />}
+              {submitting ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
+              创建
             </Button>
           </div>
         </div>
@@ -199,7 +200,7 @@ export default function Sidebar({
                     if (event.key === 'Enter') void submitRename();
                     if (event.key === 'Escape') setRenamingId(null);
                   }}
-                  className="h-7 text-xs"
+                  className="h-8 text-sm"
                 />
               </div>
             );
@@ -214,14 +215,14 @@ export default function Sidebar({
               >
                 <span className="flex min-w-0 items-center gap-2">
                   {selected ? (
-                    <FolderOpen className="size-3.5 shrink-0" />
+                    <FolderOpen className="size-4 shrink-0" />
                   ) : (
-                    <FolderClosed className="size-3.5 shrink-0" />
+                    <FolderClosed className="size-4 shrink-0" />
                   )}
                   <span className="truncate">{list.name}</span>
-                  {list.isPrivate && <Lock className="size-3 shrink-0 opacity-60" />}
+                  {list.isPrivate && <Lock className="size-3 shrink-0 opacity-70" />}
                 </span>
-                <span className="shrink-0 tabular-nums text-[11px] text-muted-foreground">
+                <span className="shrink-0 tabular-nums text-xs font-normal text-muted-foreground group-hover:opacity-0">
                   {list.itemCount.toLocaleString()}
                 </span>
               </button>
@@ -237,9 +238,9 @@ export default function Sidebar({
                     setRenamingId(list.id);
                     setRenameValue(list.name);
                   }}
-                  className="size-6 rounded text-muted-foreground"
+                  className="size-7 rounded text-foreground/70"
                 >
-                  <Pencil className="size-3" />
+                  <Pencil className="size-3.5" />
                 </Button>
                 <Button
                   variant="ghost"
@@ -247,9 +248,9 @@ export default function Sidebar({
                   title="删除列表"
                   aria-label={`删除列表 ${list.name}`}
                   onClick={() => onDelete(list)}
-                  className="size-6 rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                  className="size-7 rounded text-foreground/70 hover:bg-destructive/10 hover:text-destructive"
                 >
-                  <X className="size-3" />
+                  <X className="size-3.5" />
                 </Button>
               </div>
             </div>

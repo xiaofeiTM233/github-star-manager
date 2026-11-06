@@ -135,6 +135,15 @@ describe('filterByQuery', () => {
   it('描述为 null 时不抛错', () => {
     expect(filterByQuery([repo('3', 'a/b')], 'a/b')).toHaveLength(1);
   });
+
+  it('也能按主要语言匹配', () => {
+    const typed: RepoSummary = {
+      ...repo('4', 'rust-lang/rust', null),
+      primaryLanguage: { name: 'Rust' },
+    };
+    expect(filterByQuery([typed], 'rust').map((r) => r.id)).toEqual(['4']);
+    expect(filterByQuery([repo('5', 'x/y')], 'rust')).toEqual([]);
+  });
 });
 
 describe('flattenPages / buildStarredAtMap', () => {

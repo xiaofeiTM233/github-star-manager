@@ -43,3 +43,20 @@ export interface MembershipCache {
 export const membershipItem = storage.defineItem<MembershipCache>('local:ghsmMembership', {
   fallback: { savedAt: 0, lists: {} },
 });
+
+/** 卡片展示形态：网格（多列）或列表（单列，信息更紧凑） */
+export type RepoLayout = 'grid' | 'list';
+/** 内容区宽度档位：窄（单列）/ 标准（两列）/ 宽（铺满视口） */
+export type ContentWidth = 'narrow' | 'standard' | 'wide';
+
+export interface ViewPrefs {
+  layout: RepoLayout;
+  width: ContentWidth;
+}
+
+export const DEFAULT_VIEW_PREFS: ViewPrefs = { layout: 'grid', width: 'standard' };
+
+/** 视图偏好属于纯展示设置，同步失败也不影响功能，因此不做错误提示 */
+export const viewPrefsItem = storage.defineItem<ViewPrefs>('local:ghsmViewPrefs', {
+  fallback: DEFAULT_VIEW_PREFS,
+});

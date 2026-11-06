@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Check, Eye, EyeOff, Loader2, LogOut } from 'lucide-react';
 import { fetchViewer } from '../lib/github/queries';
@@ -76,7 +76,7 @@ export default function SettingsPanel({ onSaved }: SettingsPanelProps) {
     <div className="mx-auto w-full max-w-2xl space-y-5 px-6 py-8">
       <div>
         <h2 className="text-lg font-semibold tracking-tight">设置</h2>
-        <p className="mt-1 text-xs leading-5 text-muted-foreground">
+        <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
           Token 只保存在本机浏览器的扩展存储中，不会上传到任何服务器。
         </p>
       </div>
@@ -112,7 +112,7 @@ export default function SettingsPanel({ onSaved }: SettingsPanelProps) {
                 disabled={!loaded}
                 onChange={(event) => setToken(event.target.value)}
                 onBlur={handleBlur}
-                className="h-9 pr-9 font-mono text-xs"
+                className="h-9 pr-9 font-mono text-[13px]"
               />
               <Button
                 variant="ghost"
@@ -132,7 +132,7 @@ export default function SettingsPanel({ onSaved }: SettingsPanelProps) {
             </Button>
           </div>
 
-          <div className="flex min-h-6 items-center gap-2 text-xs">
+          <div className="flex min-h-6 items-center gap-2 text-[13px]">
             {saving && (
               <span className="inline-flex items-center gap-1 text-muted-foreground">
                 <Loader2 className="size-3 animate-spin" /> 保存中…
@@ -159,7 +159,7 @@ export default function SettingsPanel({ onSaved }: SettingsPanelProps) {
             )}
           </div>
 
-          <details className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+          <details className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-[13px] text-muted-foreground">
             <summary className="cursor-pointer font-medium text-foreground/80">
               想用更小权限的细粒度 Token？
             </summary>
@@ -186,12 +186,12 @@ export default function SettingsPanel({ onSaved }: SettingsPanelProps) {
         </CardHeader>
         <CardContent className="pt-3">
           {viewerQ.isLoading && (
-            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <p className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
               <Loader2 className="size-3 animate-spin" /> 正在验证…
             </p>
           )}
           {viewerError && (
-            <div className="rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2 text-xs">
+            <div className="rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2 text-[13px]">
               <p className="font-medium text-destructive">{viewerError.title}</p>
               {viewerError.hint && (
                 <p className="mt-0.5 leading-5 text-destructive/80">{viewerError.hint}</p>
@@ -201,7 +201,7 @@ export default function SettingsPanel({ onSaved }: SettingsPanelProps) {
           {viewerQ.isSuccess && (
             <div className="flex items-center gap-2.5">
               <img src={viewerQ.data.avatarUrl} alt="" className="size-8 rounded-full ring-1 ring-border" />
-              <div className="text-xs">
+              <div className="text-[13px]">
                 <p className="font-medium">{viewerQ.data.login}</p>
                 <p className="mt-0.5 text-muted-foreground">
                   星标 {viewerQ.data.starredTotal.toLocaleString()} 个

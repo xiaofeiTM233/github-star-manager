@@ -34,7 +34,7 @@ export default function SelectionBar({
       <div
         role="toolbar"
         aria-label="批量操作"
-        className="pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-border bg-popover/95 px-2 py-1.5 text-xs text-popover-foreground shadow-xl backdrop-blur"
+        className="pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-border bg-popover px-2 py-1.5 text-[13px] text-popover-foreground shadow-xl"
       >
         <span className="shrink-0 px-1.5 tabular-nums text-muted-foreground" aria-live="polite">
           已选 <span className="font-semibold text-foreground">{count}</span> 项
@@ -45,15 +45,15 @@ export default function SelectionBar({
           <DropdownMenuTrigger asChild disabled={busy || lists.length === 0}>
             <Button variant="ghost" size="sm" className="shrink-0 px-2">
               {lists.length === 0 ? '还没有列表' : '归入列表'}
-              <ChevronDown className="size-3 opacity-60" />
+              <ChevronDown className="size-3.5 opacity-70" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-52">
+          <DropdownMenuContent align="start" className="w-56">
             <DropdownMenuLabel>{count} 个仓库归入</DropdownMenuLabel>
             {lists.map((list) => (
               <DropdownMenuItem key={list.id} onSelect={() => onAddToList(list.id)}>
                 <span className="truncate">{list.name}</span>
-                <span className="ml-auto text-[10px] text-muted-foreground">
+                <span className="ml-auto tabular-nums text-xs text-muted-foreground">
                   {list.itemCount.toLocaleString()}
                 </span>
               </DropdownMenuItem>
@@ -72,7 +72,7 @@ export default function SelectionBar({
           disabled={busy}
           className="text-destructive hover:bg-destructive/10 hover:text-destructive"
         >
-          {busy ? <Loader2 className="size-3 animate-spin" /> : <StarOff className="size-3" />}
+          {busy ? <Loader2 className="size-3.5 animate-spin" /> : <StarOff className="size-3.5" />}
           取消星标
         </Button>
 

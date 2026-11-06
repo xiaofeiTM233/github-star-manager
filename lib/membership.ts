@@ -110,7 +110,8 @@ export function filterByQuery<T extends RepoSummary>(repos: readonly T[], query:
   return repos.filter(
     (repo) =>
       repo.nameWithOwner.toLowerCase().includes(q) ||
-      (repo.description ?? '').toLowerCase().includes(q),
+      (repo.description ?? '').toLowerCase().includes(q) ||
+      (repo.primaryLanguage?.name ?? '').toLowerCase().includes(q),
   );
 }
 
