@@ -102,12 +102,13 @@ docs/优化方案.md          # 问题清单、方案与实施状态
 - **令牌**：`app.css` 的 `:root` 定义语义色（`--background` / `--foreground` / `--card` / `--muted` / `--destructive` / `--sidebar*` 等），`@theme inline` 把它们映射成 Tailwind 的颜色类（`bg-card`、`text-muted-foreground`、`border-border`……）。改主题只改这一处。
 - **基础组件**：`components/ui/` 是可改源码，不是被锁死的依赖；`lib/utils.ts` 的 `cn()` 负责合并 Tailwind 冲突类。
 - **原语**：对话框与下拉菜单用 Radix（焦点陷阱、Esc、键盘导航、读屏语义都是现成的），复选框也是 Radix，避免自绘控件的可访问性坑。
+- **必须转发 ref**：`components/ui/button.tsx` 用 `forwardRef`。Radix 的 `DropdownMenuTrigger asChild` 靠 ref 拿锚点元素，函数组件不转发 ref 会让弹层停在 `translate(0, -200%)`（视口外），症状是「点了完全没反应」。`tests/trigger-ref.test.tsx` 用正反两条断言锁住这个行为，改 Button 前先看它。
 
 ### 数据流与几个关键决定
 
 1. **归属表是快照，不是每次渲染现算**：`buildMembershipMap` 把 `{ listId: repoId[] }` 反建成 `repoId → listId[]`，卡片、菜单、过滤都读这一份。快照会写到 `browser.storage.local`，TTL 10 分钟。
 2. **写列表时必须是「完整集合」**：`updateUserListsForItem` 是全量覆盖语义。因此所有写入都从**点击前**的归属推导 `listIds`（`toggledListIds` / `removeRepoFromMembership`），绝不从乐观更新后的缓存里反推 —— 这正是 0.1.0 中归类会反转的根因。
-3. **归属数据不可信时不允许写入**：`membershipReady` 为 false（首次加载未完成）时，归类菜单仍然展开，但只显示「列表归属加载中，请稍候…」，不渲染可勾选条目 —— 既不写入残缺集合，也不会让点击静默无反应。
+3. **归属数据不可信时不允许写入**：`membershipReady` 为 false（首次加载未完成）时，归类菜单仍然展开，但只显示「列表归属加载中，请稍候…」，不渲染可勾选条目 —— 既不写入残缺集合，也不会让点击静默无反应。菜单能否弹出来还依赖 `Button` 转发 ref（见上一节）。
 4. **读取有上限，超限报错而不是返回残缺集合**：列表 1000 个、单列表 2 万条仓库；超限时抛错并拒绝写入，因为残缺集合的全量覆盖会误删归属。
 5. **精确失效**：归类成功只刷新 `['lists']`（更新计数），不回滚整张归属表；只有显式刷新、删除列表、批量操作才重取归属。
 
