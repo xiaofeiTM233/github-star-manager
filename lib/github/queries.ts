@@ -1,4 +1,5 @@
 import { mapWithConcurrency } from '../concurrency';
+import type { SortOrder } from '../storage';
 import { getClient } from './client';
 import type {
   ListMembership,
@@ -72,9 +73,12 @@ const LIST_REPO_IDS_QUERY = /* GraphQL */ `
   }
 `;
 
-/** 列表视图专用：直接按列表分页；items 固定最早加入在前且不支持 orderBy，只能从尾部用 last + before 倒着翻 */
-const LIST_ITEMS_QUERY = /* GraphQL */ `
-  query ListItems($id: ID!, $last: Int!, $before: String) {
+/**
+ * 列表条目只能从尾部倒着翻：items 固定最早加入在前且不接受 orderBy。
+ * 两个文档不能合并成一个 —— Relay 不允许同时传 first 和 last。
+ */
+const LIST_ITEMS_TAIL_QUERY = /* GraphQL */ `
+  query ListItemsTail($id: ID!, $last: Int!, $before: String) {
     node(id: $id) {
       ... on UserList {
         items(last: $last, before: $before) {
@@ -100,10 +104,41 @@ const LIST_ITEMS_QUERY = /* GraphQL */ `
   }
 `;
 
+const LIST_ITEMS_HEAD_QUERY = /* GraphQL */ `
+  query ListItemsHead($id: ID!, $first: Int!, $after: String) {
+    node(id: $id) {
+      ... on UserList {
+        items(first: $first, after: $after) {
+          pageInfo {
+            hasNextPage
+            endCursor
+          }
+          nodes {
+            ... on Repository {
+              id
+              nameWithOwner
+              description
+              stargazerCount
+              url
+              primaryLanguage {
+                name
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+`;
+
 const STARS_QUERY = /* GraphQL */ `
-  query Stars($first: Int!, $after: String) {
+  query Stars($first: Int!, $after: String, $direction: OrderDirection!) {
     viewer {
-      starredRepositories(first: $first, after: $after, orderBy: { field: STARRED_AT, direction: DESC }) {
+      starredRepositories(
+        first: $first
+        after: $after
+        orderBy: { field: STARRED_AT, direction: $direction }
+      ) {
         pageInfo {
           hasNextPage
           endCursor
@@ -158,20 +193,31 @@ interface ListRepoIdsResponse {
   node: null | { items: RepoIdConnection };
 }
 
+type RepoNode = {
+  id: string;
+  nameWithOwner: string;
+  description: string | null;
+  stargazerCount: number;
+  url: string;
+  primaryLanguage: { name: string } | null;
+};
+
 interface RepoConnection {
-  pageInfo: TailPageInfo;
-  nodes: Array<{
-    id: string;
-    nameWithOwner: string;
-    description: string | null;
-    stargazerCount: number;
-    url: string;
-    primaryLanguage: { name: string } | null;
-  } | null> | null;
+  pageInfo: PageInfo;
+  nodes: Array<RepoNode | null> | null;
 }
 
-interface ListItemsResponse {
+interface TailRepoConnection {
+  pageInfo: TailPageInfo;
+  nodes: Array<RepoNode | null> | null;
+}
+
+interface ListItemsHeadResponse {
   node: null | { items: RepoConnection };
+}
+
+interface ListItemsTailResponse {
+  node: null | { items: TailRepoConnection };
 }
 
 interface StarsResponse {
@@ -271,12 +317,18 @@ export async function fetchAllListRepoIds(listIds: readonly string[]): Promise<L
   return membership;
 }
 
+/** 星标分页：direction 由排序偏好决定，DESC = 最近星标在前 */
 export async function fetchStarredPage(
   first: number,
   after: string | null,
+  direction: SortDirection,
 ): Promise<{ repos: StarredRepo[]; pageInfo: PageInfo }> {
   const client = await getClient();
-  const response: StarsResponse = await client.request<StarsResponse>(STARS_QUERY, { first, after });
+  const response: StarsResponse = await client.request<StarsResponse>(STARS_QUERY, {
+    first,
+    after,
+    direction,
+  });
   const connection = response.viewer.starredRepositories;
   const repos: StarredRepo[] = [];
 
@@ -288,27 +340,58 @@ export async function fetchStarredPage(
   return { repos, pageInfo: connection.pageInfo };
 }
 
-/** 列表视图分页：从尾部往前翻并反转页内顺序，让调用方拿到最近加入在前；条目上没有 starredAt */
-export async function fetchListItemsPage(
-  listId: string,
-  last: number,
-  before: string | null,
-): Promise<{ repos: RepoSummary[]; pageInfo: TailPageInfo }> {
-  const client = await getClient();
-  const response: ListItemsResponse = await client.request<ListItemsResponse>(LIST_ITEMS_QUERY, {
-    id: listId,
-    last,
-    before,
-  });
-  const connection = response.node?.items;
-  if (!connection) throw new Error('列表不存在或无权访问');
-
+function collectRepoNodes(nodes: ReadonlyArray<RepoNode | null> | null | undefined): RepoSummary[] {
   const repos: RepoSummary[] = [];
-  for (const node of connection.nodes ?? []) {
+  for (const node of nodes ?? []) {
     if (node) repos.push(node);
   }
+  return repos;
+}
 
-  return { repos: repos.reverse(), pageInfo: connection.pageInfo };
+/** 列表视图分页：oldest 走正向分页，newest 从尾部倒翻并反转页内顺序；条目上没有 starredAt */
+export async function fetchListItemsPage(
+  listId: string,
+  count: number,
+  cursor: string | null,
+  sort: SortOrder,
+): Promise<ListItemsPage> {
+  const client = await getClient();
+
+  if (sort === 'oldest') {
+    const response: ListItemsHeadResponse = await client.request<ListItemsHeadResponse>(
+      LIST_ITEMS_HEAD_QUERY,
+      { id: listId, first: count, after: cursor },
+    );
+    const connection = response.node?.items;
+    if (!connection) throw new Error('列表不存在或无权访问');
+    return {
+      repos: collectRepoNodes(connection.nodes),
+      hasMore: connection.pageInfo.hasNextPage,
+      nextCursor: connection.pageInfo.endCursor,
+    };
+  }
+
+  const response: ListItemsTailResponse = await client.request<ListItemsTailResponse>(
+    LIST_ITEMS_TAIL_QUERY,
+    { id: listId, last: count, before: cursor },
+  );
+  const connection = response.node?.items;
+  if (!connection) throw new Error('列表不存在或无权访问');
+  return {
+    repos: collectRepoNodes(connection.nodes).reverse(),
+    hasMore: connection.pageInfo.hasPreviousPage,
+    nextCursor: connection.pageInfo.startCursor,
+  };
 }
 
 export { ITEMS_PAGE_SIZE, LISTS_PAGE_SIZE };
+
+/** GraphQL OrderDirection 的取值，避免在调用方写裸字符串 */
+export type SortDirection = 'ASC' | 'DESC';
+
+/** 列表视图单页结果：hasMore / nextCursor 已归一，调用方不用区分正反向翻页 */
+export interface ListItemsPage {
+  repos: RepoSummary[];
+  hasMore: boolean;
+  nextCursor: string | null;
+}

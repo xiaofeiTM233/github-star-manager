@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
+  ArrowDownUp,
   ArrowLeft,
   CheckSquare,
   ChevronDown,
@@ -24,7 +25,7 @@ import {
   DropdownMenuTrigger,
 } from '../../components/ui/dropdown-menu';
 import { useViewPrefs } from '../../hooks/useViewPrefs';
-import type { ContentWidth } from '../../lib/storage';
+import type { ContentWidth, SortOrder } from '../../lib/storage';
 import Sidebar from '../../components/Sidebar';
 import RepoGrid from '../../components/RepoGrid';
 import SelectionBar from '../../components/SelectionBar';
@@ -76,6 +77,9 @@ const WIDTH_LABELS: Record<ContentWidth, string> = {
   standard: '标准（两列）',
   wide: '宽（最多四列）',
 };
+const SORT_LABELS: Record<SortOrder, string> = { newest: '最近在前', oldest: '最早在前' };
+/** 列表视图按「加入列表时间」，星标视图按「星标时间」，两者语义不同但共用同一个控件 */
+const SORT_SCOPE_LABELS = { list: '按加入列表时间', stars: '按星标时间' } as const;
 
 interface ConfirmRequest {
   title: string;
@@ -143,22 +147,24 @@ export default function App() {
     },
   });
 
+  const sort = viewPrefs.sort;
+  const starsDirection = sort === 'oldest' ? 'ASC' : 'DESC';
+
   const starsQ = useInfiniteQuery({
-    queryKey: ['stars'],
-    queryFn: ({ pageParam }) => fetchStarredPage(PAGE_SIZE, pageParam),
+    queryKey: ['stars', sort],
+    queryFn: ({ pageParam }) => fetchStarredPage(PAGE_SIZE, pageParam, starsDirection),
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) =>
       lastPage.pageInfo.hasNextPage ? lastPage.pageInfo.endCursor : undefined,
   });
 
-  /** 列表视图从尾部反向翻页：列表固定最早加入在前，只能倒着翻才能从新到旧 */
   const listItemsQ = useInfiniteQuery({
-    queryKey: ['list-items', selectedListId],
+    queryKey: ['list-items', selectedListId, sort],
     queryFn: ({ pageParam }) =>
-      fetchListItemsPage(selectedListId as string, PAGE_SIZE, pageParam),
+      fetchListItemsPage(selectedListId as string, PAGE_SIZE, pageParam, sort),
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) =>
-      lastPage.pageInfo.hasPreviousPage ? lastPage.pageInfo.startCursor : undefined,
+      lastPage.hasMore ? (lastPage.nextCursor ?? undefined) : undefined,
     enabled: !!selectedListId,
   });
 
@@ -508,6 +514,32 @@ export default function App() {
             </Button>
           </div>
 
+          {/* 排序方向：控件本身不管视图差异，标题按当前视图给出实际语义 */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" className="gap-1.5 text-[13px]">
+                <ArrowDownUp className="size-4" />
+                <span className="hidden sm:inline">{SORT_LABELS[viewPrefs.sort]}</span>
+                <ChevronDown className="size-3.5 text-muted-foreground" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuLabel>
+                {selectedListId ? SORT_SCOPE_LABELS.list : SORT_SCOPE_LABELS.stars}
+              </DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={viewPrefs.sort}
+                onValueChange={(value) => updateViewPrefs({ sort: value as SortOrder })}
+              >
+                {(Object.keys(SORT_LABELS) as SortOrder[]).map((order) => (
+                  <DropdownMenuRadioItem key={order} value={order} className="text-[13px]">
+                    {SORT_LABELS[order]}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
           {/* 宽度档位：网格最多排几列 */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -673,7 +705,7 @@ export default function App() {
             }
             hasNextPage={hasNextPage}
             isFetchingNextPage={isFetchingNextPage}
-            resetKey={`${selectedListId ?? 'all'}|${search}|${layout}|${viewPrefs.width}`}
+            resetKey={`${selectedListId ?? 'all'}|${search}|${layout}|${viewPrefs.width}|${viewPrefs.sort}`}
             onFetchNextPage={fetchNext}
             onSelect={selectRepo}
             onToggleList={handleToggleList}

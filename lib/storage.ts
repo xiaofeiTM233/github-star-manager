@@ -48,13 +48,16 @@ export const membershipItem = storage.defineItem<MembershipCache>('local:ghsmMem
 export type RepoLayout = 'grid' | 'list';
 /** 内容区宽度档位：窄（单列）/ 标准（两列）/ 宽（铺满视口） */
 export type ContentWidth = 'narrow' | 'standard' | 'wide';
+/** 排序方向：星标视图按星标时间，列表视图按加入列表时间 */
+export type SortOrder = 'newest' | 'oldest';
 
 export interface ViewPrefs {
   layout: RepoLayout;
   width: ContentWidth;
+  sort: SortOrder;
 }
 
-export const DEFAULT_VIEW_PREFS: ViewPrefs = { layout: 'grid', width: 'standard' };
+export const DEFAULT_VIEW_PREFS: ViewPrefs = { layout: 'grid', width: 'standard', sort: 'newest' };
 
 /** 视图偏好属于纯展示设置，同步失败也不影响功能，因此不做错误提示 */
 export const viewPrefsItem = storage.defineItem<ViewPrefs>('local:ghsmViewPrefs', {
