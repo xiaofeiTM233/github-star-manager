@@ -454,9 +454,11 @@ export default function App() {
       <header className="sticky top-0 z-20 border-b border-border bg-card/85 backdrop-blur">
         <div className="flex h-14 items-center gap-3 px-4">
           <div className="flex min-w-0 shrink-0 items-center gap-2.5">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-primary text-primary-foreground shadow-xs">
-              <Star className="size-4" fill="currentColor" strokeWidth={0} />
-            </span>
+            <img
+              src="/icon-128.png"
+              alt=""
+              className="size-8 shrink-0"
+            />
             <span className="flex min-w-0 flex-col">
               <h1 className="truncate text-[13px] font-semibold leading-tight tracking-tight">
                 GitHub Star 管理器

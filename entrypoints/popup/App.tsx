@@ -1,5 +1,5 @@
 ﻿import { useQuery } from '@tanstack/react-query';
-import { LayoutGrid, Loader2, Settings, Star } from 'lucide-react';
+import { LayoutGrid, Loader2, Settings } from 'lucide-react';
 import { describeError } from '../../lib/github/errors';
 import { fetchLists, fetchViewer } from '../../lib/github/queries';
 import { Badge } from '../../components/ui/badge';
@@ -19,9 +19,11 @@ export default function App() {
   return (
     <div className="w-[340px] bg-background p-4">
       <div className="flex items-center gap-2.5">
-        <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
-          <Star className="size-4" fill="currentColor" strokeWidth={0} />
-        </div>
+        <img
+          src="/icon-128.png"
+          alt=""
+          className="size-8 shrink-0"
+        />
         <div className="min-w-0">
           <h1 className="truncate text-sm font-semibold leading-tight">GitHub Star 管理器</h1>
           <p className="text-[13px] text-muted-foreground">浏览 Stars，归类到 Lists</p>
