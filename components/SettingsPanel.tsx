@@ -1,6 +1,6 @@
 ﻿import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Check, Eye, EyeOff, Loader2, LogOut } from 'lucide-react';
+import { ArrowUpRight, Check, Eye, EyeOff, Loader2, LogOut } from 'lucide-react';
 import { fetchViewer } from '../lib/github/queries';
 import { describeError } from '../lib/github/errors';
 import { maskToken } from '../lib/format';
@@ -73,66 +73,83 @@ export default function SettingsPanel({ onSaved }: SettingsPanelProps) {
   };
 
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-5 px-6 py-8">
-      <div>
-        <h2 className="text-lg font-semibold tracking-tight">设置</h2>
-        <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
-          Token 只保存在本机浏览器的扩展存储中，不会上传到任何服务器。
-        </p>
-      </div>
-
+    <div className="mx-auto w-full max-w-2xl space-y-4 px-4 py-8">
       <Card>
         <CardHeader className="flex-row items-start justify-between gap-3">
           <div className="space-y-1">
-            <CardTitle>GitHub Personal Access Token</CardTitle>
+            <CardTitle className="text-[13px]">Personal Access Token</CardTitle>
             <CardDescription>
-              两种 Token 都可用：classic 需勾选 <code className="rounded bg-muted px-1">repo</code> 与{' '}
-              <code className="rounded bg-muted px-1">user</code>，细粒度只需勾{' '}
-              <code className="rounded bg-muted px-1">Starring</code>（读写）。创建页已预填所需权限，选有效期后生成并粘贴到这里，失焦自动保存。
+              classic 与细粒度都可用，细粒度权限更小。Token 只存本机扩展存储，粘贴后失焦自动保存。
             </CardDescription>
           </div>
-          {initialToken && (
-            <Badge variant="outline" className="shrink-0 font-mono font-normal" title="当前已保存的 Token">
-              {maskToken(initialToken)}
-            </Badge>
+          {initialToken ? (
+            <Badge variant="success">已保存</Badge>
+          ) : (
+            <Badge variant="muted">未填写</Badge>
           )}
         </CardHeader>
 
-        <CardContent className="space-y-2.5">
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1">
-              <Input
-                id="token-input"
-                type={show ? 'text' : 'password'}
-                value={token}
-                placeholder="ghp_xxxx 或 github_pat_xxxx"
-                aria-label="GitHub Personal Access Token"
-                autoComplete="off"
-                spellCheck={false}
-                disabled={!loaded}
-                onChange={(event) => setToken(event.target.value)}
-                onBlur={handleBlur}
-                className="h-9 pr-9 font-mono text-[13px]"
-              />
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                title={show ? '隐藏' : '显示'}
-                aria-label={show ? '隐藏 Token' : '显示 Token'}
-                onClick={() => setShow((value) => !value)}
-                className="absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground"
-              >
-                {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-              </Button>
-            </div>
-            <Button variant="outline" size="default" asChild className="h-9 shrink-0">
-              <a href={CREATE_TOKEN_URL} target="_blank" rel="noreferrer">
-                创建 Token
-              </a>
+        <CardContent className="space-y-3">
+          <div className="relative">
+            <Input
+              id="token-input"
+              type={show ? 'text' : 'password'}
+              value={token}
+              placeholder="ghp_xxxx 或 github_pat_xxxx"
+              aria-label="GitHub Personal Access Token"
+              autoComplete="off"
+              spellCheck={false}
+              disabled={!loaded}
+              onChange={(event) => setToken(event.target.value)}
+              onBlur={handleBlur}
+              className="h-9 pr-9 font-mono text-[13px]"
+            />
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              title={show ? '隐藏' : '显示'}
+              aria-label={show ? '隐藏 Token' : '显示 Token'}
+              onClick={() => setShow((value) => !value)}
+              className="absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground"
+            >
+              {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
             </Button>
           </div>
 
-          <div className="flex min-h-6 items-center gap-2 text-[13px]">
+          {/* 两种 Token 的权限与创建入口并排常驻，不用展开折叠块才看得到 */}
+          <div className="grid gap-2 sm:grid-cols-2">
+            <a
+              href={CREATE_TOKEN_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="group flex flex-col gap-1 rounded-lg border border-border bg-secondary/30 p-3 transition-colors hover:border-ring/40 hover:bg-secondary/60"
+            >
+              <span className="flex items-center justify-between gap-2 text-[13px] font-medium">
+                classic Token
+                <ArrowUpRight className="size-3.5 text-muted-foreground transition-colors group-hover:text-foreground" />
+              </span>
+              <span className="text-[12px] leading-5 text-muted-foreground">
+                勾选 <code className="rounded bg-muted px-1">repo</code> 与{' '}
+                <code className="rounded bg-muted px-1">user</code>
+              </span>
+            </a>
+            <a
+              href={CREATE_FINE_GRAINED_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="group flex flex-col gap-1 rounded-lg border border-border bg-secondary/30 p-3 transition-colors hover:border-ring/40 hover:bg-secondary/60"
+            >
+              <span className="flex items-center justify-between gap-2 text-[13px] font-medium">
+                细粒度 Token
+                <ArrowUpRight className="size-3.5 text-muted-foreground transition-colors group-hover:text-foreground" />
+              </span>
+              <span className="text-[12px] leading-5 text-muted-foreground">
+                只勾 <code className="rounded bg-muted px-1">Starring</code>（读写）
+              </span>
+            </a>
+          </div>
+
+          <div className="flex min-h-5 items-center gap-2 text-[13px]">
             {saving && (
               <span className="inline-flex items-center gap-1 text-muted-foreground">
                 <Loader2 className="size-3 animate-spin" /> 保存中…
@@ -144,44 +161,35 @@ export default function SettingsPanel({ onSaved }: SettingsPanelProps) {
               </span>
             )}
             {saveError && <span className="text-destructive">{saveError}</span>}
-            {initialToken && !saving && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="ml-auto text-muted-foreground hover:text-destructive"
-                onClick={() => {
-                  setToken('');
-                  void persistToken('');
-                }}
-              >
-                <LogOut className="size-3" /> 清除 Token
-              </Button>
-            )}
           </div>
-
-          <details className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-[13px] text-muted-foreground">
-            <summary className="cursor-pointer font-medium text-foreground/80">
-              用细粒度 Token（权限更小）
-            </summary>
-            <p className="mt-1.5 leading-5">
-              细粒度 Token 只需 <code className="rounded bg-muted px-1">Starring</code>{' '}
-              读写：星标读取、Lists 查询与归类写入都覆盖，不用勾任何仓库权限。
-            </p>
-            <a
-              href={CREATE_FINE_GRAINED_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="mt-1 inline-block text-link hover:underline"
-            >
-              创建细粒度 Token（勾 Starring 读写）↗
-            </a>
-          </details>
         </CardContent>
+
+        {initialToken && !saving && (
+          <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-2.5">
+            <span
+              className="min-w-0 truncate font-mono text-[11px] text-muted-foreground"
+              title="当前已保存的 Token"
+            >
+              {maskToken(initialToken)}
+            </span>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="shrink-0 text-muted-foreground hover:text-destructive"
+              onClick={() => {
+                setToken('');
+                void persistToken('');
+              }}
+            >
+              <LogOut className="size-3" /> 清除 Token
+            </Button>
+          </div>
+        )}
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle>连接状态</CardTitle>
+          <CardTitle className="text-[13px]">连接状态</CardTitle>
           <CardDescription>保存 Token 后会自动验证一次。</CardDescription>
         </CardHeader>
         <CardContent className="pt-3">
@@ -191,7 +199,7 @@ export default function SettingsPanel({ onSaved }: SettingsPanelProps) {
             </p>
           )}
           {viewerError && (
-            <div className="rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2 text-[13px]">
+            <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-[13px]">
               <p className="font-medium text-destructive">{viewerError.title}</p>
               {viewerError.hint && (
                 <p className="mt-0.5 leading-5 text-destructive/80">{viewerError.hint}</p>
@@ -199,11 +207,15 @@ export default function SettingsPanel({ onSaved }: SettingsPanelProps) {
             </div>
           )}
           {viewerQ.isSuccess && (
-            <div className="flex items-center gap-2.5">
-              <img src={viewerQ.data.avatarUrl} alt="" className="size-8 rounded-full ring-1 ring-border" />
-              <div className="text-[13px]">
-                <p className="font-medium">{viewerQ.data.login}</p>
-                <p className="mt-0.5 text-muted-foreground">
+            <div className="flex items-center gap-3 rounded-lg border border-border bg-secondary/30 px-3 py-2.5">
+              <img
+                src={viewerQ.data.avatarUrl}
+                alt=""
+                className="size-9 shrink-0 rounded-full ring-1 ring-border"
+              />
+              <div className="min-w-0 text-[13px]">
+                <p className="truncate font-medium">{viewerQ.data.login}</p>
+                <p className="mt-0.5 text-[12px] text-muted-foreground">
                   星标 {viewerQ.data.starredTotal.toLocaleString()} 个
                 </p>
               </div>

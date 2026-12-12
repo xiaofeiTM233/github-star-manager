@@ -5,8 +5,8 @@ import {
   ArrowDownUp,
   ArrowLeft,
   CheckSquare,
-  ChevronDown,
   Columns3,
+  FolderClosed,
   LayoutGrid,
   Loader2,
   RefreshCw,
@@ -421,17 +421,25 @@ export default function App() {
   if (view === 'settings') {
     return (
       <div className="min-h-screen">
-        <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-border bg-background/90 px-4 py-3 backdrop-blur">
-          <Button
-            variant="outline"
-            size="icon"
-            title="返回"
-            aria-label="返回"
-            onClick={() => navigate('stars')}
-          >
-            <ArrowLeft className="size-4" />
-          </Button>
-          <h1 className="text-base font-semibold tracking-tight">GitHub Star 管理器 · 设置</h1>
+        <header className="sticky top-0 z-20 border-b border-border bg-card/85 backdrop-blur">
+          <div className="flex h-14 items-center gap-3 px-4">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              title="返回星标列表"
+              aria-label="返回星标列表"
+              onClick={() => navigate('stars')}
+              className="text-muted-foreground hover:text-foreground"
+            >
+              <ArrowLeft className="size-4" />
+            </Button>
+            <span className="flex min-w-0 flex-col">
+              <h1 className="text-[13px] font-semibold leading-tight tracking-tight">设置</h1>
+              <span className="mt-0.5 text-[11px] leading-tight text-muted-foreground">
+                Token 与连接状态
+              </span>
+            </span>
+          </div>
         </header>
         <SettingsPanel onSaved={refreshAll} />
       </div>
@@ -443,146 +451,66 @@ export default function App() {
 
   return (
     <div className="flex h-screen flex-col">
-      <header className="flex flex-wrap items-center gap-3 border-b border-border bg-card px-4 py-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
-            <Star className="size-4" fill="currentColor" strokeWidth={0} />
-          </span>
-          <h1 className="truncate text-[15px] font-semibold tracking-tight">GitHub Star 管理器</h1>
-        </div>
-
-        {viewerQ.isSuccess && (
-          <span className="flex min-w-0 items-center gap-2 text-[13px] text-muted-foreground">
-            <img
-              src={viewerQ.data.avatarUrl}
-              alt=""
-              className="size-5 shrink-0 rounded-full ring-1 ring-border"
-            />
-            <span className="truncate font-medium text-foreground/80">{viewerQ.data.login}</span>
-          </span>
-        )}
-
-        <div className="relative ml-auto w-72">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="搜索仓库名、描述或语言…"
-            aria-label="搜索仓库"
-            className="h-9 pl-9 pr-9 text-sm"
-          />
-          {search && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              title="清空搜索"
-              aria-label="清空搜索"
-              onClick={() => setSearch('')}
-              className="absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground"
-            >
-              <X className="size-3.5" />
-            </Button>
-          )}
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2">
-          {/* 视图切换：网格 / 列表 */}
-          <div
-            role="group"
-            aria-label="布局"
-            className="flex items-center gap-0.5 rounded-lg border border-border bg-secondary p-0.5"
-          >
-            <Button
-              variant={layout === 'grid' ? 'default' : 'ghost'}
-              size="icon-sm"
-              title="网格视图"
-              aria-label="网格视图"
-              aria-pressed={layout === 'grid'}
-              onClick={() => updateViewPrefs({ layout: 'grid' })}
-            >
-              <LayoutGrid className="size-4" />
-            </Button>
-            <Button
-              variant={layout === 'list' ? 'default' : 'ghost'}
-              size="icon-sm"
-              title="列表视图"
-              aria-label="列表视图"
-              aria-pressed={layout === 'list'}
-              onClick={() => updateViewPrefs({ layout: 'list' })}
-            >
-              <Rows3 className="size-4" />
-            </Button>
+      <header className="sticky top-0 z-20 border-b border-border bg-card/85 backdrop-blur">
+        <div className="flex h-14 items-center gap-3 px-4">
+          <div className="flex min-w-0 shrink-0 items-center gap-2.5">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-primary text-primary-foreground shadow-xs">
+              <Star className="size-4" fill="currentColor" strokeWidth={0} />
+            </span>
+            <span className="flex min-w-0 flex-col">
+              <h1 className="truncate text-[13px] font-semibold leading-tight tracking-tight">
+                GitHub Star 管理器
+              </h1>
+              <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] leading-tight text-muted-foreground">
+                {viewerQ.isSuccess ? (
+                  <>
+                    <img
+                      src={viewerQ.data.avatarUrl}
+                      alt=""
+                      className="size-3.5 shrink-0 rounded-full"
+                    />
+                    <span className="truncate">@{viewerQ.data.login}</span>
+                  </>
+                ) : (
+                  <span className="truncate">未连接 GitHub</span>
+                )}
+              </span>
+            </span>
           </div>
 
-          {/* 排序方向：控件本身不管视图差异，标题按当前视图给出实际语义 */}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" className="gap-1.5 text-[13px]">
-                <ArrowDownUp className="size-4" />
-                <span className="hidden sm:inline">{SORT_LABELS[viewPrefs.sort]}</span>
-                <ChevronDown className="size-3.5 text-muted-foreground" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuLabel>
-                {selectedListId ? SORT_SCOPE_LABELS.list : SORT_SCOPE_LABELS.stars}
-              </DropdownMenuLabel>
-              <DropdownMenuRadioGroup
-                value={viewPrefs.sort}
-                onValueChange={(value) => updateViewPrefs({ sort: value as SortOrder })}
-              >
-                {(Object.keys(SORT_LABELS) as SortOrder[]).map((order) => (
-                  <DropdownMenuRadioItem key={order} value={order} className="text-[13px]">
-                    {SORT_LABELS[order]}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <div className="flex min-w-0 flex-1 justify-center">
+            <div className="relative w-full max-w-xl">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="搜索仓库名、描述或语言…"
+                aria-label="搜索仓库"
+                className="h-8 rounded-lg bg-background pl-8 pr-8 text-[13px]"
+              />
+              {search && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  title="清空搜索"
+                  aria-label="清空搜索"
+                  onClick={() => setSearch('')}
+                  className="absolute right-0.5 top-1/2 -translate-y-1/2 text-muted-foreground"
+                >
+                  <X className="size-3.5" />
+                </Button>
+              )}
+            </div>
+          </div>
 
-          {/* 宽度档位：网格最多排几列 */}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" className="gap-1.5 text-[13px]">
-                <Columns3 className="size-4" />
-                <span className="hidden sm:inline">{WIDTH_LABELS[viewPrefs.width]}</span>
-                <ChevronDown className="size-3.5 text-muted-foreground" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuLabel>内容宽度</DropdownMenuLabel>
-              <DropdownMenuRadioGroup
-                value={viewPrefs.width}
-                onValueChange={(value) => updateViewPrefs({ width: value as ContentWidth })}
-              >
-                {(Object.keys(WIDTH_LABELS) as ContentWidth[]).map((width) => (
-                  <DropdownMenuRadioItem key={width} value={width} className="text-[13px]">
-                    {WIDTH_LABELS[width]}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          <div className="flex items-center gap-0.5">
-            <Button
-              variant={selectionMode ? 'secondary' : 'ghost'}
-              size="icon-sm"
-              title={selectionMode ? '退出多选' : '多选'}
-              aria-label="多选"
-              aria-pressed={selectionMode}
-              onClick={toggleSelectionMode}
-              className={selectionMode ? 'text-primary' : 'text-muted-foreground'}
-            >
-              <CheckSquare className="size-4" />
-            </Button>
+          <div className="ml-auto flex shrink-0 items-center gap-0.5">
             <Button
               variant="ghost"
               size="icon-sm"
               title="刷新全部数据"
               aria-label="刷新全部数据"
               onClick={refreshAll}
-              className="text-muted-foreground"
+              className="text-muted-foreground hover:text-foreground"
             >
               <RefreshCw
                 className={`size-4 ${
@@ -593,13 +521,138 @@ export default function App() {
             <Button
               variant="ghost"
               size="icon-sm"
+              title={selectionMode ? '退出多选' : '多选'}
+              aria-label="多选"
+              aria-pressed={selectionMode}
+              onClick={toggleSelectionMode}
+              className={
+                selectionMode
+                  ? 'bg-secondary text-primary'
+                  : 'text-muted-foreground hover:text-foreground'
+              }
+            >
+              <CheckSquare className="size-4" />
+            </Button>
+            <span className="mx-1 h-5 w-px bg-border" />
+            <Button
+              variant="ghost"
+              size="icon-sm"
               title="设置"
               aria-label="设置"
               onClick={() => navigate('settings')}
-              className="text-muted-foreground"
+              className="text-muted-foreground hover:text-foreground"
             >
               <Settings className="size-4" />
             </Button>
+          </div>
+        </div>
+
+        {/* 第二行：当前范围摘要 + 展示控件；计数常驻这里，滚动时不丢上下文 */}
+        <div className="flex h-11 items-center gap-3 border-t border-border/70 bg-secondary/30 px-4">
+          <div className="flex min-w-0 items-center gap-2 text-[13px] text-muted-foreground">
+            <span className="flex min-w-0 items-center gap-1.5 font-medium text-foreground">
+              {selectedList ? (
+                <FolderClosed className="size-3.5 shrink-0" />
+              ) : (
+                <Star className="size-3.5 shrink-0" fill="currentColor" strokeWidth={0} />
+              )}
+              <span className="truncate">{selectedList ? selectedList.name : '全部星标'}</span>
+            </span>
+            <span className="truncate tabular-nums">
+              {selectedList
+                ? `共 ${selectedList.itemCount.toLocaleString()} 个仓库${repos.length > 0 ? `，已加载 ${repos.length.toLocaleString()} 个` : ''}`
+                : `已加载 ${repos.length.toLocaleString()} 个${viewerQ.data ? ` / 共 ${viewerQ.data.starredTotal.toLocaleString()} 个` : ''}`}
+            </span>
+            {search && (
+              <span className="shrink-0 tabular-nums text-foreground/80">
+                匹配 {loadedCount.toLocaleString()} 个
+              </span>
+            )}
+            {lists.length > 0 && !membershipReady && (
+              <span className="flex shrink-0 items-center gap-1.5 font-medium text-amber-700">
+                <Loader2 className="size-3.5 animate-spin" />
+                归属加载中…
+              </span>
+            )}
+          </div>
+
+          <div className="ml-auto flex shrink-0 items-center gap-0.5 rounded-lg border border-border bg-card p-0.5 shadow-xs">
+            <div role="group" aria-label="布局" className="flex items-center">
+              <Button
+                variant={layout === 'grid' ? 'secondary' : 'ghost'}
+                size="icon-sm"
+                title="网格视图"
+                aria-label="网格视图"
+                aria-pressed={layout === 'grid'}
+                onClick={() => updateViewPrefs({ layout: 'grid' })}
+                className={layout === 'grid' ? 'text-foreground' : 'text-muted-foreground'}
+              >
+                <LayoutGrid className="size-4" />
+              </Button>
+              <Button
+                variant={layout === 'list' ? 'secondary' : 'ghost'}
+                size="icon-sm"
+                title="列表视图"
+                aria-label="列表视图"
+                aria-pressed={layout === 'list'}
+                onClick={() => updateViewPrefs({ layout: 'list' })}
+                className={layout === 'list' ? 'text-foreground' : 'text-muted-foreground'}
+              >
+                <Rows3 className="size-4" />
+              </Button>
+            </div>
+
+            <span className="mx-0.5 h-4 w-px bg-border" />
+
+            {/* 排序方向：控件本身不管视图差异，标题按当前视图给出实际语义 */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm" className="gap-1 px-2 text-[12px] font-medium">
+                  <ArrowDownUp className="size-3.5 text-muted-foreground" />
+                  <span>{SORT_LABELS[viewPrefs.sort]}</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuLabel>
+                  {selectedListId ? SORT_SCOPE_LABELS.list : SORT_SCOPE_LABELS.stars}
+                </DropdownMenuLabel>
+                <DropdownMenuRadioGroup
+                  value={viewPrefs.sort}
+                  onValueChange={(value) => updateViewPrefs({ sort: value as SortOrder })}
+                >
+                  {(Object.keys(SORT_LABELS) as SortOrder[]).map((order) => (
+                    <DropdownMenuRadioItem key={order} value={order} className="text-[13px]">
+                      {SORT_LABELS[order]}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            <span className="mx-0.5 h-4 w-px bg-border" />
+
+            {/* 宽度档位：网格最多排几列 */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm" className="gap-1 px-2 text-[12px] font-medium">
+                  <Columns3 className="size-3.5 text-muted-foreground" />
+                  <span className="hidden md:inline">{WIDTH_LABELS[viewPrefs.width]}</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuLabel>内容宽度</DropdownMenuLabel>
+                <DropdownMenuRadioGroup
+                  value={viewPrefs.width}
+                  onValueChange={(value) => updateViewPrefs({ width: value as ContentWidth })}
+                >
+                  {(Object.keys(WIDTH_LABELS) as ContentWidth[]).map((width) => (
+                    <DropdownMenuRadioItem key={width} value={width} className="text-[13px]">
+                      {WIDTH_LABELS[width]}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
       </header>
@@ -655,28 +708,6 @@ export default function App() {
               )}
             </div>
           )}
-
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3 text-[13px] text-muted-foreground">
-            {selectedList ? (
-              <span>
-                列表「<span className="font-medium text-foreground">{selectedList.name}</span>」共{' '}
-                {selectedList.itemCount.toLocaleString()} 个仓库
-                {repos.length > 0 && `，已加载 ${repos.length.toLocaleString()} 个`}
-              </span>
-            ) : (
-              <span>
-                已加载 {repos.length.toLocaleString()} 个星标仓库
-                {viewerQ.data && ` / 共 ${viewerQ.data.starredTotal.toLocaleString()} 个`}
-              </span>
-            )}
-            {search && <span className="tabular-nums">匹配 {loadedCount.toLocaleString()} 个</span>}
-            {lists.length > 0 && !membershipReady && (
-              <span className="inline-flex items-center gap-1.5 font-medium text-amber-700">
-                <Loader2 className="size-3.5 animate-spin" />
-                列表归属加载中…
-              </span>
-            )}
-          </div>
 
           <RepoGrid
             repos={filtered}
