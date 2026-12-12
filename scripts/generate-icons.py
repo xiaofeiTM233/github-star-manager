@@ -11,27 +11,22 @@ SIZES = (16, 32, 48, 128)
 
 # 小尺寸缩放后会发糊，轻微锐化让星形边缘站住；48 以上本身足够清晰，不再锐化
 SHARPEN = {16: 90, 32: 90, 48: 0, 128: 0}
-# 透明边距裁掉后圆角方块会顶到画布边缘，留一点点余量避免被工具栏裁切
-INNER_PAD = 0.02
 
 
 def load_content():
     source = Image.open(SOURCE).convert('RGBA')
-    alpha = source.getchannel('A').point(lambda value: 255 if value > 8 else 0)
+    alpha = source.getchannel('A').point(lambda value: 255 if value > 0 else 0)
+    # 裁掉透明边距，圆角方块要铺满整个图标，否则浏览器按外层尺寸放大时会显得缩在左上角
     return source.crop(alpha.getbbox())
 
 
 def render(content, pixels):
-    inner = max(1, round(pixels * (1 - 2 * INNER_PAD)))
-    glyph = content.resize((inner, inner), Image.LANCZOS)
+    glyph = content.resize((pixels, pixels), Image.LANCZOS)
     if SHARPEN.get(pixels):
         glyph = glyph.filter(
             ImageFilter.UnsharpMask(radius=pixels * 0.06, percent=SHARPEN[pixels], threshold=0)
         )
-    canvas = Image.new('RGBA', (pixels, pixels), (0, 0, 0, 0))
-    offset = (pixels - inner) // 2
-    canvas.alpha_composite(glyph, (offset, offset))
-    return canvas
+    return glyph
 
 
 def main():
