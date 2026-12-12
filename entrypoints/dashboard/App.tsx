@@ -13,7 +13,6 @@ import {
   Rows3,
   Search,
   Settings,
-  Star,
   X,
 } from 'lucide-react';
 import {
@@ -552,18 +551,16 @@ export default function App() {
         {/* 第二行：当前范围摘要 + 展示控件；计数常驻这里，滚动时不丢上下文 */}
         <div className="flex h-11 items-center gap-3 border-t border-border/70 bg-secondary/30 px-4">
           <div className="flex min-w-0 items-center gap-2 text-[13px] text-muted-foreground">
-            <span className="flex min-w-0 items-center gap-1.5 font-medium text-foreground">
-              {selectedList ? (
+            {selectedList && (
+              <span className="flex min-w-0 items-center gap-1.5 font-medium text-foreground">
                 <FolderClosed className="size-3.5 shrink-0" />
-              ) : (
-                <Star className="size-3.5 shrink-0" fill="currentColor" strokeWidth={0} />
-              )}
-              <span className="truncate">{selectedList ? selectedList.name : '全部星标'}</span>
-            </span>
+                <span className="truncate">{selectedList.name}</span>
+              </span>
+            )}
             <span className="truncate tabular-nums">
               {selectedList
                 ? `共 ${selectedList.itemCount.toLocaleString()} 个仓库${repos.length > 0 ? `，已加载 ${repos.length.toLocaleString()} 个` : ''}`
-                : `已加载 ${repos.length.toLocaleString()} 个${viewerQ.data ? ` / 共 ${viewerQ.data.starredTotal.toLocaleString()} 个` : ''}`}
+                : `已加载 ${repos.length.toLocaleString()} 个${viewerQ.data ? ` / 共 ${viewerQ.data.starredTotal.toLocaleString()} 个星标` : '星标'}`}
             </span>
             {search && (
               <span className="shrink-0 tabular-nums text-foreground/80">
