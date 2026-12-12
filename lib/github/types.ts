@@ -5,6 +5,12 @@ export interface PageInfo {
   endCursor: string | null;
 }
 
+/** 反向分页（last + before）游标：列表条目只能从尾部往前翻才能从新到旧 */
+export interface TailPageInfo {
+  hasPreviousPage: boolean;
+  startCursor: string | null;
+}
+
 export interface Viewer {
   login: string;
   avatarUrl: string;

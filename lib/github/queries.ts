@@ -1,6 +1,14 @@
 import { mapWithConcurrency } from '../concurrency';
 import { getClient } from './client';
-import type { ListMembership, PageInfo, RepoSummary, StarredRepo, UserList, Viewer } from './types';
+import type {
+  ListMembership,
+  PageInfo,
+  RepoSummary,
+  StarredRepo,
+  TailPageInfo,
+  UserList,
+  Viewer,
+} from './types';
 
 const LISTS_PAGE_SIZE = 50;
 const ITEMS_PAGE_SIZE = 100;
@@ -64,15 +72,15 @@ const LIST_REPO_IDS_QUERY = /* GraphQL */ `
   }
 `;
 
-/** 列表视图专用：直接按列表分页，避免「先把星标全拉下来再本地过滤」 */
+/** 列表视图专用：直接按列表分页；items 固定最早加入在前且不支持 orderBy，只能从尾部用 last + before 倒着翻 */
 const LIST_ITEMS_QUERY = /* GraphQL */ `
-  query ListItems($id: ID!, $first: Int!, $after: String) {
+  query ListItems($id: ID!, $last: Int!, $before: String) {
     node(id: $id) {
       ... on UserList {
-        items(first: $first, after: $after) {
+        items(last: $last, before: $before) {
           pageInfo {
-            hasNextPage
-            endCursor
+            hasPreviousPage
+            startCursor
           }
           nodes {
             ... on Repository {
@@ -151,7 +159,7 @@ interface ListRepoIdsResponse {
 }
 
 interface RepoConnection {
-  pageInfo: PageInfo;
+  pageInfo: TailPageInfo;
   nodes: Array<{
     id: string;
     nameWithOwner: string;
@@ -280,17 +288,17 @@ export async function fetchStarredPage(
   return { repos, pageInfo: connection.pageInfo };
 }
 
-/** 列表视图分页。注意：返回的是 RepositoryConnection，条目上没有 starredAt */
+/** 列表视图分页：从尾部往前翻并反转页内顺序，让调用方拿到最近加入在前；条目上没有 starredAt */
 export async function fetchListItemsPage(
   listId: string,
-  first: number,
-  after: string | null,
-): Promise<{ repos: RepoSummary[]; pageInfo: PageInfo }> {
+  last: number,
+  before: string | null,
+): Promise<{ repos: RepoSummary[]; pageInfo: TailPageInfo }> {
   const client = await getClient();
   const response: ListItemsResponse = await client.request<ListItemsResponse>(LIST_ITEMS_QUERY, {
     id: listId,
-    first,
-    after,
+    last,
+    before,
   });
   const connection = response.node?.items;
   if (!connection) throw new Error('列表不存在或无权访问');
@@ -300,7 +308,7 @@ export async function fetchListItemsPage(
     if (node) repos.push(node);
   }
 
-  return { repos, pageInfo: connection.pageInfo };
+  return { repos: repos.reverse(), pageInfo: connection.pageInfo };
 }
 
 export { ITEMS_PAGE_SIZE, LISTS_PAGE_SIZE };

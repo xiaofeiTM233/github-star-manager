@@ -151,14 +151,14 @@ export default function App() {
       lastPage.pageInfo.hasNextPage ? lastPage.pageInfo.endCursor : undefined,
   });
 
-  /** 列表视图直接按列表分页，而不是「先拉全部星标再本地过滤」 */
+  /** 列表视图从尾部反向翻页：列表固定最早加入在前，只能倒着翻才能从新到旧 */
   const listItemsQ = useInfiniteQuery({
     queryKey: ['list-items', selectedListId],
     queryFn: ({ pageParam }) =>
       fetchListItemsPage(selectedListId as string, PAGE_SIZE, pageParam),
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) =>
-      lastPage.pageInfo.hasNextPage ? lastPage.pageInfo.endCursor : undefined,
+      lastPage.pageInfo.hasPreviousPage ? lastPage.pageInfo.startCursor : undefined,
     enabled: !!selectedListId,
   });
 
