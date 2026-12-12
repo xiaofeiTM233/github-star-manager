@@ -23,7 +23,8 @@ export interface GhErrorInfo {
   retryable: boolean;
 }
 
-const TOKEN_HELP = '设置页填入 Personal Access Token（classic，勾选 repo 与 user）后会自动重试';
+const TOKEN_HELP =
+  '设置页填入 Personal Access Token（classic 勾 repo + user，或细粒度勾 Starring 读写）后会自动重试';
 
 function isClientError(value: unknown): value is ClientError {
   if (typeof value !== 'object' || value === null) return false;
@@ -122,7 +123,7 @@ export function describeError(error: unknown): GhErrorInfo {
     return {
       kind: 'scope',
       title: 'Token 权限不足',
-      hint: 'Lists 相关接口需要 classic Token 的 repo + user scope（细粒度 Token 会返回 403/502）',
+      hint: 'Lists 相关接口需要 classic Token 的 repo + user scope，或细粒度 Token 的 Starring 读写权限',
       retryable: false,
     };
   }
@@ -149,7 +150,7 @@ export function describeError(error: unknown): GhErrorInfo {
     return {
       kind: 'server',
       title: 'GitHub 网关错误（502）',
-      hint: 'Lists 接口对细粒度 Token 常见此错误，请改用 classic Token；也可能是 GitHub 临时故障',
+      hint: '可能是 GitHub 临时故障，稍后重试；细粒度 Token 漏勾 Starring 读写也会报这个错',
       retryable: true,
     };
   }

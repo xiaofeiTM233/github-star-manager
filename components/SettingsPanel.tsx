@@ -86,9 +86,9 @@ export default function SettingsPanel({ onSaved }: SettingsPanelProps) {
           <div className="space-y-1">
             <CardTitle>GitHub Personal Access Token</CardTitle>
             <CardDescription>
-              需要 classic Token，勾选 <code className="rounded bg-muted px-1">repo</code> 与{' '}
-              <code className="rounded bg-muted px-1">user</code> scope（归类写入必需{' '}
-              <code className="rounded bg-muted px-1">user</code>）。进入创建页后无需再勾选，选有效期后生成并粘贴到这里，失焦自动保存。
+              两种 Token 都可用：classic 需勾选 <code className="rounded bg-muted px-1">repo</code> 与{' '}
+              <code className="rounded bg-muted px-1">user</code>，细粒度只需勾{' '}
+              <code className="rounded bg-muted px-1">Starring</code>（读写）。创建页已预填所需权限，选有效期后生成并粘贴到这里，失焦自动保存。
             </CardDescription>
           </div>
           {initialToken && (
@@ -161,11 +161,11 @@ export default function SettingsPanel({ onSaved }: SettingsPanelProps) {
 
           <details className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-[13px] text-muted-foreground">
             <summary className="cursor-pointer font-medium text-foreground/80">
-              想用更小权限的细粒度 Token？
+              用细粒度 Token（权限更小）
             </summary>
             <p className="mt-1.5 leading-5">
-              实测细粒度 Token 仅勾 Starring 权限时，Lists 相关 GraphQL 查询会返回 502（GitHub
-              服务端兼容问题），不建议使用。
+              细粒度 Token 只需 <code className="rounded bg-muted px-1">Starring</code>{' '}
+              读写：星标读取、Lists 查询与归类写入都覆盖，不用勾任何仓库权限。
             </p>
             <a
               href={CREATE_FINE_GRAINED_URL}
@@ -173,7 +173,7 @@ export default function SettingsPanel({ onSaved }: SettingsPanelProps) {
               rel="noreferrer"
               className="mt-1 inline-block text-link hover:underline"
             >
-              创建细粒度 Token（仅 Starring，可能 502）↗
+              创建细粒度 Token（勾 Starring 读写）↗
             </a>
           </details>
         </CardContent>

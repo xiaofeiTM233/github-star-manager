@@ -15,7 +15,7 @@
 - **批量操作**：多选模式 → 全选已加载 / 批量归入列表 / 批量取消星标（带确认框）。
 - **列表管理**：新建（名称、描述、私有）、重命名、删除；删除列表不会取消星标。
 - **取消星标**：单卡片或批量，二次确认后调用 `removeStar`。
-- **错误处理**：区分未填 Token、Token 失效、权限不足、限流（读取 `x-ratelimit-reset` 显示恢复时间）、404/422、502（细粒度 Token 兼容性）、5xx 与网络错误；5xx/网络错误才自动重试。
+- **错误处理**：区分未填 Token、Token 失效、权限不足、限流（读取 `x-ratelimit-reset` 显示恢复时间）、404/422、502、5xx 与网络错误；5xx/网络错误才自动重试。
 - **设置页**：Token 的保存 / 清除 / 有效性检查，失焦自动保存；popup 与 dashboard 共用同一套查询缓存策略。
 - **界面**：基于 shadcn/ui 风格的本地组件层（Tailwind 4 设计令牌 + Radix 原语），按钮、输入框、复选框、徽标、弹窗、下拉菜单共用一套样式；归类菜单、确认框、批量条都是真组件，不是拼出来的 div。
 
@@ -32,12 +32,17 @@ npm run build
 
 ## 配置 Token
 
-扩展需要访问 GitHub GraphQL，因此要一个 **classic PAT**：
+扩展需要访问 GitHub GraphQL，classic 与细粒度（fine-grained）PAT 都可用。
 
-- 打开 [创建 Token 页面](https://github.com/settings/tokens/new?scopes=repo,user&description=GitHub%20Star%20Manager)，勾选 `repo` 与 `user`；
+**classic**（勾选 `repo` 与 `user`）：
+
+- 打开 [创建 classic Token 页面](https://github.com/settings/tokens/new?scopes=repo,user&description=GitHub%20Star%20Manager)，勾选 `repo` 与 `user`；
 - 或手动：GitHub → Settings → Developer settings → Personal access tokens (classic) → Generate new token。
 
-> ⚠️ **细粒度 Token（fine-grained）目前跑不通**：GitHub 的 Lists（`updateUserListsForItem` 等）只在 classic token 的 `user` scope 下可用；细粒度 token 即使勾选 Starring 权限，访问 Lists 也会返回 502 或「资源不存在」。扩展会在 502 时提示这一点。
+**细粒度**（权限更小，已实测可用）：
+
+- 打开[创建细粒度 Token 页面](https://github.com/settings/personal-access-tokens/new?name=GitHub%20Star%20Manager&description=%E7%AE%A1%E7%90%86%20GitHub%20%E6%98%9F%E6%A0%87%E4%B8%8E%E5%88%97%E8%A1%A8&starring=write&expires_in=none)，只需 `Starring` 读写权限；
+- 星标读取、Lists 查询与归类写入都在这一个权限下，不需要勾选任何仓库权限。
 
 Token 权限与安全说明：
 
